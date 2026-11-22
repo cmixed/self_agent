@@ -212,21 +212,76 @@ export default function ShareGraph({
   // 关系少时直接标出能力；多了静态标签会挤成一团，改为悬停看详情
   const showLabels = shareEdges.length <= 6
 
-  // 悬停某个节点时，只保留与它直接相连的节点和边，其余淡化——
-  // 「这个组有谁、能看哪些库」扫一眼就能读出来，不必逐条追线。
+  // 悬停某个节点时保留相关的节点和边，其余淡化。
+  // 关系链是「成员 → 分组 → 知识库」，只看直接边会导致：
+  // 悬停成员看不到对应知识库、悬停知识库看不到对应成员。
+  // 因此从两端节点出发，经分组做一次有限两跳传播；不做无边界 BFS，避免整图亮起。
   const [hovered, setHovered] = useState<string | null>(null)
   const related = useMemo(() => {
     if (!hovered) return null
+    const hoveredNode = placed.get(hovered)?.node
+    if (!hoveredNode) return null
+    const hoveredColumn = columnOf(hoveredNode)
+
     const nodes = new Set<string>([hovered])
     const edges = new Set<string>()
-    for (const edge of graph?.edges ?? []) {
-      if (edge.source !== hovered && edge.target !== hovered) continue
+    const addEdge = (edge: GraphEdge) => {
       edges.add(edge.id)
       nodes.add(edge.source)
       nodes.add(edge.target)
     }
+
+    // 第一跳：所有与该节点直接相连的边（成员-组、组-库、成员直连库、全团队-库）
+    const incident = (graph?.edges ?? []).filter(
+      (edge) => edge.source === hovered || edge.target === hovered,
+    )
+    incident.forEach(addEdge)
+
+    // 第二跳：只经分组/全团队中转，补上另一端的对应关系。
+    // 悬停成员 → 补该成员所在组能访问的库；悬停库 → 补能访问该库的组成员。
+    const outerColumn = hoveredColumn === 'subject' ? 'kb' : hoveredColumn === 'kb' ? 'subject' : null
+    if (outerColumn) {
+      const groupIds = new Set<string>()
+      for (const edge of incident) {
+        const otherId = edge.source === hovered ? edge.target : edge.source
+        const other = placed.get(otherId)?.node
+        if (other && columnOf(other) === 'group') groupIds.add(otherId)
+      }
+      if (groupIds.size > 0) {
+        for (const edge of graph?.edges ?? []) {
+          if (!groupIds.has(edge.source) && !groupIds.has(edge.target)) continue
+          const sourceNode = placed.get(edge.source)?.node
+          const targetNode = placed.get(edge.target)?.node
+          const sourceColumn = sourceNode ? columnOf(sourceNode) : null
+          const targetColumn = targetNode ? columnOf(targetNode) : null
+          // 只取通往目标外列的边，避免把同组其他成员 / 该组的其他库全部点亮
+          if (sourceColumn !== outerColumn && targetColumn !== outerColumn) continue
+          addEdge(edge)
+        }
+      }
+    }
+
+    // 全团队共享在图上没有成员连线，单独补齐：
+    // 悬停成员应看到团队共享的库；悬停团队共享的库应看到全部可见成员。
+    const teamNode = (graph?.nodes ?? []).find((node) => node.type === 'team')
+    if (teamNode) {
+      for (const edge of graph?.edges ?? []) {
+        if (edge.source !== teamNode.id && edge.target !== teamNode.id) continue
+        const otherId = edge.source === teamNode.id ? edge.target : edge.source
+        const other = placed.get(otherId)?.node
+        if (!other) continue
+        if (hoveredColumn === 'subject' && columnOf(other) === 'kb') addEdge(edge)
+        if (hoveredColumn === 'kb' && other.id === hovered) {
+          addEdge(edge)
+          for (const item of placed.values()) {
+            if (columnOf(item.node) === 'subject') nodes.add(item.node.id)
+          }
+        }
+      }
+    }
+
     return { nodes, edges }
-  }, [hovered, graph])
+  }, [hovered, graph, placed])
 
   if (loading) {
     return (
@@ -381,7 +436,8 @@ export default function ShareGraph({
                     ? '我'
                     : style.sub
           const isHovered = hovered === node.id
-          const isDimmed = related !== null && !related.nodes.has(node.id)
+          const isRelated = related?.nodes.has(node.id) ?? false
+          const isDimmed = related !== null && !isRelated
           const graphNode = (
             <g
               key={node.id}
@@ -407,8 +463,12 @@ export default function ShareGraph({
                 rx={10}
                 fill={style.fill}
                 // 用 primary-text 而不是 primary：深色下 #0f766e 描边在深底上看不见
-                stroke={isHovered || node.is_me ? 'var(--ant-color-primary-text)' : style.stroke}
-                strokeWidth={isHovered ? 2 : node.is_me ? 1.6 : 1}
+                stroke={
+                  isHovered || node.is_me || isRelated
+                    ? 'var(--ant-color-primary-text)'
+                    : style.stroke
+                }
+                strokeWidth={isHovered ? 2 : isRelated || node.is_me ? 1.5 : 1}
               />
               <text
                 x={16}
