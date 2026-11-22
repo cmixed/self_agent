@@ -2713,6 +2713,16 @@ html[data-theme='dark'] .ant-card {
   border-top: 2px dashed var(--ant-color-text-quaternary);
 }
 
+/* 「全员可见」徽标图例：与节点右上角胶囊同款淡底 + 主色描边 */
+.share-graph__legend-item i.is-team-badge {
+  width: auto;
+  height: 15px;
+  padding: 0 6px;
+  border: 1px solid var(--ant-color-primary-border);
+  border-radius: 999px;
+  background: var(--ant-color-primary-bg);
+}
+
 /* 权限说明卡片：四档能力一行一条，窄屏自动换行 */
 .kb-caps-explain__grid {
   display: grid;

@@ -206,6 +206,18 @@ export default function ShareGraph({
     () => (graph?.edges ?? []).filter((edge) => edge.kind === 'share'),
     [graph],
   )
+  // 共享给全团队的知识库：source 是 team 节点（team:*）的 share 边。
+  // C 方案：不在悬停时逐个点亮成员，改为在库节点上常驻「全员可见」徽标表达。
+  const teamSharedKbIds = useMemo(() => {
+    const teamIds = new Set(
+      (graph?.nodes ?? []).filter((node) => node.type === 'team').map((node) => node.id),
+    )
+    return new Set(
+      (graph?.edges ?? [])
+        .filter((edge) => edge.kind === 'share' && teamIds.has(edge.source))
+        .map((edge) => edge.target),
+    )
+  }, [graph])
   const { placed, height } = useMemo(() => layout(graph?.nodes ?? []), [graph])
   const paths = usePaths(graph?.edges ?? [], placed)
   const width = NODE_W * 3 + COL_GAP * 2 + PAD * 2
@@ -261,24 +273,8 @@ export default function ShareGraph({
       }
     }
 
-    // 全团队共享在图上没有成员连线，单独补齐：
-    // 悬停成员应看到团队共享的库；悬停团队共享的库应看到全部可见成员。
-    const teamNode = (graph?.nodes ?? []).find((node) => node.type === 'team')
-    if (teamNode) {
-      for (const edge of graph?.edges ?? []) {
-        if (edge.source !== teamNode.id && edge.target !== teamNode.id) continue
-        const otherId = edge.source === teamNode.id ? edge.target : edge.source
-        const other = placed.get(otherId)?.node
-        if (!other) continue
-        if (hoveredColumn === 'subject' && columnOf(other) === 'kb') addEdge(edge)
-        if (hoveredColumn === 'kb' && other.id === hovered) {
-          addEdge(edge)
-          for (const item of placed.values()) {
-            if (columnOf(item.node) === 'subject') nodes.add(item.node.id)
-          }
-        }
-      }
-    }
+    // 全团队共享不参与逐个成员高亮：它在库节点上用「全员可见」徽标表达，
+    // 避免悬停一个库就把所有成员描边（视觉噪音大，且 team:* 本就没有成员连线）。
 
     return { nodes, edges }
   }, [hovered, graph, placed])
@@ -438,6 +434,9 @@ export default function ShareGraph({
           const isHovered = hovered === node.id
           const isRelated = related?.nodes.has(node.id) ?? false
           const isDimmed = related !== null && !isRelated
+          // 全团队共享的库常驻徽标；标题相应截短，避免与右上角徽标重叠
+          const hasTeamBadge = node.type === 'kb' && teamSharedKbIds.has(node.id)
+          const labelMax = hasTeamBadge ? 10 : 16
           const graphNode = (
             <g
               key={node.id}
@@ -477,8 +476,30 @@ export default function ShareGraph({
                 fill="var(--ant-color-text)"
                 fontWeight={500}
               >
-                {node.label.length > 16 ? `${node.label.slice(0, 15)}…` : node.label}
+                {node.label.length > labelMax ? `${node.label.slice(0, labelMax - 1)}…` : node.label}
               </text>
+              {hasTeamBadge ? (
+                <>
+                  <rect
+                    x={NODE_W - 16 - 60}
+                    y={13}
+                    width={60}
+                    height={18}
+                    rx={9}
+                    fill="var(--ant-color-primary-bg)"
+                    stroke="var(--ant-color-primary-border)"
+                  />
+                  <text
+                    x={NODE_W - 16 - 30}
+                    y={25}
+                    textAnchor="middle"
+                    fontSize="10"
+                    fill="var(--ant-color-primary-text)"
+                  >
+                    全员可见
+                  </text>
+                </>
+              ) : null}
               <text
                 x={16}
                 y={withMembers ? 34 : 37}
@@ -539,6 +560,10 @@ export default function ShareGraph({
         <span className="share-graph__legend-item">
           <i className="is-dashed" />
           待审批
+        </span>
+        <span className="share-graph__legend-item">
+          <i className="is-team-badge" />
+          全员可见
         </span>
       </div>
     </div>
