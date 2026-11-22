@@ -33,7 +33,8 @@ const CAP_COLORS: Record<string, string> = {
   list: '#1677ff',
   read: '#389e0d',
   write: '#722ed1',
-  pending: '#8c8c8c',
+  // 待审批用橙色：在浅/深主题下都比灰色醒目，一眼区分「还没生效」
+  pending: '#fa8c16',
 }
 
 function capKey(caps?: DocumentCaps | null): keyof typeof CAP_COLORS {
@@ -201,6 +202,7 @@ export default function ShareGraph({
   selectedNodeId,
   onDecideShare,
   busyShareId,
+  focusedEdgeId,
 }: {
   graph: ShareGraphData | null
   loading?: boolean
@@ -213,6 +215,8 @@ export default function ShareGraph({
   onDecideShare?: (edge: GraphEdge, approve: boolean) => void
   /** 正在处理的 share_id，用于按钮 loading */
   busyShareId?: string
+  /** 外部聚焦的 share_id（来自待审批清单点选）：图上高亮该边及其涉及节点，其余淡化 */
+  focusedEdgeId?: string | null
 }) {
   const shareEdges = useMemo(
     () => (graph?.edges ?? []).filter((edge) => edge.kind === 'share'),
@@ -238,18 +242,39 @@ export default function ShareGraph({
   // 不能被数量阈值隐藏（普通能力标签仍受阈值限制）。
   const showLabels = shareEdges.length <= 6
 
-  // 悬停某个节点时保留相关的节点和边，其余淡化。
-  // 关系链是「成员 → 分组 → 知识库」，只看直接边会导致：
-  // 悬停成员看不到对应知识库、悬停知识库看不到对应成员。
-  // 因此从两端节点出发，经分组做一次有限两跳传播；不做无边界 BFS，避免整图亮起。
+  // 待审批常驻高亮（C 部分）：所有待审批边及其涉及节点，另含分组发起时该组的成员节点。
+  // 与 hover/选中不同，它不淡化任何东西，只是给「待审批涉及的部分」常驻描橙。
+  const pendingRelated = useMemo(() => {
+    const nodes = new Set<string>()
+    const edges = new Set<string>()
+    const pending = (graph?.edges ?? []).filter(
+      (edge) => edge.kind === 'share' && edge.status === 'pending',
+    )
+    for (const edge of pending) {
+      edges.add(edge.id)
+      nodes.add(edge.source)
+      nodes.add(edge.target)
+      // 组发起的待审批：连带该组成员；全团队发起的不逐个点亮（库上已有「全员可见」徽标）
+      const sourceNode = placed.get(edge.source)?.node
+      if (sourceNode?.type === 'group') {
+        for (const memberEdge of graph?.edges ?? []) {
+          if (memberEdge.kind === 'member' && memberEdge.target === edge.source) {
+            edges.add(memberEdge.id)
+            nodes.add(memberEdge.source)
+            nodes.add(memberEdge.target)
+          }
+        }
+      }
+    }
+    return { nodes, edges }
+  }, [graph, placed])
+
+  // 聚焦/悬停的关联集合，其余淡化。两种来源：
+  // 1) focusedEdgeId（清单点选的待审批边）：高亮该边 + 两端 + 组连带成员；
+  // 2) hovered 节点：从两端做有限两跳传播，补齐「成员 ↔ 分组 ↔ 库」关系。
   const [hovered, setHovered] = useState<string | null>(null)
   const related = useMemo(() => {
-    if (!hovered) return null
-    const hoveredNode = placed.get(hovered)?.node
-    if (!hoveredNode) return null
-    const hoveredColumn = columnOf(hoveredNode)
-
-    const nodes = new Set<string>([hovered])
+    const nodes = new Set<string>()
     const edges = new Set<string>()
     const addEdge = (edge: GraphEdge) => {
       edges.add(edge.id)
@@ -257,14 +282,34 @@ export default function ShareGraph({
       nodes.add(edge.target)
     }
 
-    // 第一跳：所有与该节点直接相连的边（成员-组、组-库、成员直连库、全团队-库）
+    // 来源 1：外部聚焦某条边
+    if (focusedEdgeId) {
+      const focusEdge = (graph?.edges ?? []).find((edge) => edge.id === focusedEdgeId)
+      if (!focusEdge) return null
+      addEdge(focusEdge)
+      const sourceNode = placed.get(focusEdge.source)?.node
+      if (sourceNode?.type === 'group') {
+        for (const memberEdge of graph?.edges ?? []) {
+          if (memberEdge.kind === 'member' && memberEdge.target === focusEdge.source) {
+            addEdge(memberEdge)
+          }
+        }
+      }
+      return { nodes, edges }
+    }
+
+    // 来源 2：悬停某节点
+    if (!hovered) return null
+    const hoveredNode = placed.get(hovered)?.node
+    if (!hoveredNode) return null
+    const hoveredColumn = columnOf(hoveredNode)
+    nodes.add(hovered)
+
     const incident = (graph?.edges ?? []).filter(
       (edge) => edge.source === hovered || edge.target === hovered,
     )
     incident.forEach(addEdge)
 
-    // 第二跳：只经分组/全团队中转，补上另一端的对应关系。
-    // 悬停成员 → 补该成员所在组能访问的库；悬停库 → 补能访问该库的组成员。
     const outerColumn = hoveredColumn === 'subject' ? 'kb' : hoveredColumn === 'kb' ? 'subject' : null
     if (outerColumn) {
       const groupIds = new Set<string>()
@@ -280,18 +325,13 @@ export default function ShareGraph({
           const targetNode = placed.get(edge.target)?.node
           const sourceColumn = sourceNode ? columnOf(sourceNode) : null
           const targetColumn = targetNode ? columnOf(targetNode) : null
-          // 只取通往目标外列的边，避免把同组其他成员 / 该组的其他库全部点亮
           if (sourceColumn !== outerColumn && targetColumn !== outerColumn) continue
           addEdge(edge)
         }
       }
     }
-
-    // 全团队共享不参与逐个成员高亮：它在库节点上用「全员可见」徽标表达，
-    // 避免悬停一个库就把所有成员描边（视觉噪音大，且 team:* 本就没有成员连线）。
-
     return { nodes, edges }
-  }, [hovered, graph, placed])
+  }, [hovered, focusedEdgeId, graph, placed])
 
   if (loading) {
     return (
@@ -349,6 +389,12 @@ export default function ShareGraph({
           const to = placed.get(item.edge.target)?.node
           const highlighted = related?.edges.has(item.edge.id) ?? false
           const dimmed = related !== null && !highlighted
+          // 待审批边常驻加粗（C）；被聚焦时再粗一档
+          const isPendingEdge = !isMember && item.dashed
+          const edgeWidth =
+            (isMember ? 1.2 : 1.6) +
+            (isPendingEdge ? 0.6 : 0) +
+            (highlighted ? 0.9 : 0)
           const edgeNode = (
             <g key={item.edge.id}>
               {isMember ? (
@@ -358,7 +404,7 @@ export default function ShareGraph({
                 d={item.d}
                 fill="none"
                 stroke={isMember ? 'var(--ant-color-text-quaternary)' : item.color}
-                strokeWidth={(isMember ? 1.2 : 1.6) + (highlighted ? 0.9 : 0)}
+                strokeWidth={edgeWidth}
                 strokeDasharray={item.dashed ? '4 4' : undefined}
                 strokeLinecap="round"
                 markerEnd={
@@ -488,6 +534,9 @@ export default function ShareGraph({
           const isRelated = related?.nodes.has(node.id) ?? false
           const isDimmed = related !== null && !isRelated
           const isSelected = selectedNodeId === node.id
+          // 待审批涉及的节点常驻橙框（C）；聚焦/悬停/选中时用主色且更粗，优先级更高
+          const isPendingNode = pendingRelated.nodes.has(node.id)
+          const nodeEmphasized = isSelected || isRelated || isHovered
           // 团队页：任意节点可选中做联动；知识库页：仅库节点可点击跳转
           const selectable = Boolean(onSelectNode) || (node.type === 'kb' && Boolean(onSelectKb))
           // 全团队共享的库常驻徽标；标题相应截短，避免与右上角徽标重叠
@@ -523,11 +572,21 @@ export default function ShareGraph({
                 fill={style.fill}
                 // 用 primary-text 而不是 primary：深色下 #0f766e 描边在深底上看不见
                 stroke={
-                  isHovered || isSelected || node.is_me || isRelated
+                  nodeEmphasized || node.is_me
                     ? 'var(--ant-color-primary-text)'
-                    : style.stroke
+                    : isPendingNode
+                      ? CAP_COLORS.pending
+                      : style.stroke
                 }
-                strokeWidth={isSelected ? 2.5 : isHovered ? 2 : isRelated || node.is_me ? 1.5 : 1}
+                strokeWidth={
+                  isSelected
+                    ? 2.5
+                    : isHovered || isRelated
+                      ? 2
+                      : isPendingNode || node.is_me
+                        ? 1.5
+                        : 1
+                }
               />
               <text
                 x={16}

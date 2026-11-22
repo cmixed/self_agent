@@ -143,6 +143,8 @@ export default function TeamPage() {
   const [graphLoading, setGraphLoading] = useState(false)
   /** 关系图选中的节点：下方联动显示与它相关的共享（成员/组/库/全团队） */
   const [selectedGraphNode, setSelectedGraphNode] = useState<GraphNode | null>(null)
+  /** 待审批清单选中的边：图上高亮该边涉及的部分，与节点选中互斥 */
+  const [focusedEdgeId, setFocusedEdgeId] = useState<string | null>(null)
 
   const [apiKeys, setApiKeys] = useState<ApiKey[]>([])
   const [keyLoading, setKeyLoading] = useState(false)
@@ -436,8 +438,9 @@ export default function TeamPage() {
     try {
       await decideShare(shareId, approve)
       message.success(approve ? '已批准该共享' : '已驳回该共享')
-      // 处理完清除选中：该节点的关联列表已变化，避免停留在旧结果上
+      // 处理完清除选中/聚焦：该边的关联已变化，避免停留在旧结果上
       setSelectedGraphNode(null)
+      setFocusedEdgeId(null)
       await Promise.all([loadShares(shareView), loadGraph()])
     } catch (err) {
       message.error(err instanceof Error ? err.message : '审批失败')
@@ -1105,6 +1108,12 @@ export default function TeamPage() {
     return shares.filter((share) => share.subject_type === 'team')
   }, [selectedGraphNode, shares])
 
+  // 待审批清单（B 部分）：点某条聚焦图上对应边，直接看到它涉及谁、哪个库
+  const pendingShares = useMemo(
+    () => shares.filter((share) => share.status === 'pending'),
+    [shares],
+  )
+
   const graphTab = (
     <Card
       variant="borderless"
@@ -1130,11 +1139,82 @@ export default function TeamPage() {
       <ShareGraph
         graph={graph}
         loading={graphLoading}
-        onSelectNode={setSelectedGraphNode}
+        onSelectNode={(node) => {
+          setFocusedEdgeId(null)
+          setSelectedGraphNode(node)
+        }}
         selectedNodeId={selectedGraphNode?.id ?? null}
         onDecideShare={(edge, approve) => void handleDecideShare(edge.id, approve)}
         busyShareId={busyKey.startsWith('share-') ? busyKey.slice('share-'.length) : undefined}
+        focusedEdgeId={focusedEdgeId}
       />
+
+      {pendingShares.length > 0 ? (
+        <Card
+          size="small"
+          title={`待审批清单（${pendingShares.length}）`}
+          extra={
+            focusedEdgeId ? (
+              <Button type="text" size="small" onClick={() => setFocusedEdgeId(null)}>
+                取消聚焦
+              </Button>
+            ) : null
+          }
+          style={{ marginTop: 12 }}
+        >
+          <Space direction="vertical" size={8} style={{ width: '100%' }}>
+            {pendingShares.map((share) => {
+              const isFocused = focusedEdgeId === share.share_id
+              return (
+                <div
+                  key={share.share_id}
+                  className={`share-pending-item${isFocused ? ' is-focused' : ''}`}
+                  onClick={() => {
+                    // 与节点选中互斥：聚焦清单时清掉节点选中
+                    setSelectedGraphNode(null)
+                    setFocusedEdgeId(isFocused ? null : share.share_id)
+                  }}
+                >
+                  <div className="share-pending-item__main">
+                    <Text strong>{share.subject_name}</Text>
+                    <Text type="secondary"> → </Text>
+                    <Text strong>{share.kb_name}</Text>
+                    <Tag color="orange">{share.caps_label}</Tag>
+                    <Text type="secondary">· 发起人 {share.requested_by_name}</Text>
+                  </div>
+                  <Space size={4}>
+                    <Button
+                      type="primary"
+                      size="small"
+                      loading={busyKey === `share-${share.share_id}`}
+                      onClick={(event) => {
+                        event.stopPropagation()
+                        void handleDecideShare(share.share_id, true)
+                      }}
+                    >
+                      批准
+                    </Button>
+                    <Button
+                      size="small"
+                      danger
+                      disabled={busyKey === `share-${share.share_id}`}
+                      onClick={(event) => {
+                        event.stopPropagation()
+                        void handleDecideShare(share.share_id, false)
+                      }}
+                    >
+                      驳回
+                    </Button>
+                  </Space>
+                </div>
+              )
+            })}
+          </Space>
+          <Paragraph type="secondary" style={{ margin: '8px 0 0' }}>
+            点击清单条目，在上方关系图中高亮它涉及的成员、分组与知识库。
+          </Paragraph>
+        </Card>
+      ) : null}
 
       {selectedGraphNode ? (
         <Card
