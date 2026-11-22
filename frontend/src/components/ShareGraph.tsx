@@ -221,7 +221,9 @@ export default function ShareGraph({
   const { placed, height } = useMemo(() => layout(graph?.nodes ?? []), [graph])
   const paths = usePaths(graph?.edges ?? [], placed)
   const width = NODE_W * 3 + COL_GAP * 2 + PAD * 2
-  // 关系少时直接标出能力；多了静态标签会挤成一团，改为悬停看详情
+  // 关系少时直接标出能力；多了静态能力标签会挤成一团，改为悬停看详情。
+  // 例外：待审批边始终显示「待审批」标签——这是管理员最需要第一眼看到的状态，
+  // 不能被数量阈值隐藏（普通能力标签仍受阈值限制）。
   const showLabels = shareEdges.length <= 6
 
   // 悬停某个节点时保留相关的节点和边，其余淡化。
@@ -364,7 +366,7 @@ export default function ShareGraph({
                   pointerEvents="stroke"
                 />
               )}
-              {showLabels && !isMember ? (
+              {(showLabels || item.dashed) && !isMember ? (
                 <>
                   <rect
                     x={item.labelX - item.labelWidth / 2}
