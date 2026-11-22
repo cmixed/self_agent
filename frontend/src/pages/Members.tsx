@@ -145,6 +145,8 @@ export default function TeamPage() {
   const [selectedGraphNode, setSelectedGraphNode] = useState<GraphNode | null>(null)
   /** 关系图「只看待审批」聚焦开关 */
   const [focusPending, setFocusPending] = useState(false)
+  /** 聚焦模式下选中的单条待审批 share_id；非空时图上只高亮这一条涉及的部分 */
+  const [focusedEdgeId, setFocusedEdgeId] = useState<string | null>(null)
 
   const [apiKeys, setApiKeys] = useState<ApiKey[]>([])
   const [keyLoading, setKeyLoading] = useState(false)
@@ -438,8 +440,9 @@ export default function TeamPage() {
     try {
       await decideShare(shareId, approve)
       message.success(approve ? '已批准该共享' : '已驳回该共享')
-      // 处理完清除节点选中：关联列表已变化，避免停留在旧结果上
+      // 处理完清除节点选中与单条聚焦：该条已变化，避免停留在旧结果上
       setSelectedGraphNode(null)
+      setFocusedEdgeId(null)
       await Promise.all([loadShares(shareView), loadGraph()])
     } catch (err) {
       message.error(err instanceof Error ? err.message : '审批失败')
@@ -1107,6 +1110,12 @@ export default function TeamPage() {
     return shares.filter((share) => share.subject_type === 'team')
   }, [selectedGraphNode, shares])
 
+  // 待审批条目（聚焦切换条用）：与图上的待审批虚线一一对应
+  const pendingShares = useMemo(
+    () => shares.filter((share) => share.status === 'pending'),
+    [shares],
+  )
+
   const graphTab = (
     <Card
       variant="borderless"
@@ -1120,8 +1129,11 @@ export default function TeamPage() {
             size="small"
             value={focusPending ? 'pending' : 'all'}
             onChange={(value) => {
-              setFocusPending(value === 'pending')
+              const on = value === 'pending'
+              setFocusPending(on)
               setSelectedGraphNode(null)
+              // 开启时默认选中第一条待审批，避免多条并集过乱；关闭时清空
+              setFocusedEdgeId(on && pendingShares.length > 0 ? pendingShares[0].share_id : null)
             }}
             options={[
               { label: '全部关系', value: 'all' },
@@ -1139,7 +1151,7 @@ export default function TeamPage() {
     >
       <Paragraph type="secondary" style={{ marginTop: 0 }}>
         成员 → 分组 → 知识库。实线是已生效的共享，橙色虚线是等待审批的申请（点击可直接批准/驳回）；
-        箭头颜色表示授予的能力。点击任意节点查看与它相关的共享，或用右上「只看待审批」聚焦所有待审批涉及的部分。
+        箭头颜色表示授予的能力。点击任意节点查看与它相关的共享；右上「只看待审批」可逐条聚焦每条申请涉及的部分。
         管理员能看到全部关系，但看不到库里的内容。
       </Paragraph>
       <ShareGraph
@@ -1150,7 +1162,39 @@ export default function TeamPage() {
         onDecideShare={(edge, approve) => void handleDecideShare(edge.id, approve)}
         busyShareId={busyKey.startsWith('share-') ? busyKey.slice('share-'.length) : undefined}
         focusPending={focusPending}
+        focusedEdgeId={focusedEdgeId}
       />
+
+      {/* 聚焦模式下的逐条切换条：只切换看哪一条，不放审批按钮（审批走图上虚线，避免重复） */}
+      {focusPending && pendingShares.length > 0 ? (
+        <div className="share-focus-list" role="tablist" aria-label="待审批逐条查看">
+          <button
+            type="button"
+            role="tab"
+            aria-selected={focusedEdgeId === null}
+            className={`share-focus-chip${focusedEdgeId === null ? ' is-active' : ''}`}
+            onClick={() => setFocusedEdgeId(null)}
+          >
+            全部（{pendingShares.length}）
+          </button>
+          {pendingShares.map((share, index) => (
+            <button
+              key={share.share_id}
+              type="button"
+              role="tab"
+              aria-selected={focusedEdgeId === share.share_id}
+              className={`share-focus-chip${focusedEdgeId === share.share_id ? ' is-active' : ''}`}
+              title={`${share.subject_name} → ${share.kb_name}（${share.caps_label}）`}
+              onClick={() => {
+                setSelectedGraphNode(null)
+                setFocusedEdgeId(share.share_id)
+              }}
+            >
+              {index + 1}. {share.subject_name} → {share.kb_name}
+            </button>
+          ))}
+        </div>
+      ) : null}
 
       {selectedGraphNode ? (
         <Card

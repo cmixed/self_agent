@@ -203,6 +203,7 @@ export default function ShareGraph({
   onDecideShare,
   busyShareId,
   focusPending = false,
+  focusedEdgeId,
 }: {
   graph: ShareGraphData | null
   loading?: boolean
@@ -217,6 +218,8 @@ export default function ShareGraph({
   busyShareId?: string
   /** 「只看待审批」聚焦开关：高亮所有待审批边及其涉及节点，其余淡化 */
   focusPending?: boolean
+  /** 待审批聚焦模式下选中的单条边 share_id：只高亮这一条涉及的部分 */
+  focusedEdgeId?: string | null
 }) {
   const shareEdges = useMemo(
     () => (graph?.edges ?? []).filter((edge) => edge.kind === 'share'),
@@ -279,7 +282,31 @@ export default function ShareGraph({
   // 2) hovered 节点：从两端做有限两跳传播，补齐「成员 ↔ 分组 ↔ 库」关系。
   const [hovered, setHovered] = useState<string | null>(null)
   const related = useMemo(() => {
-    // 来源 1：「只看待审批」聚焦开关
+    // 来源 1（最高优先级）：选中某一条待审批——只高亮这条边涉及的部分，避免多条并集过乱
+    if (focusedEdgeId) {
+      const edge = (graph?.edges ?? []).find((item) => item.id === focusedEdgeId)
+      if (!edge) return null
+      const nodes = new Set<string>([edge.source, edge.target])
+      const edges = new Set<string>([edge.id])
+      const sourceNode = placed.get(edge.source)?.node
+      if (sourceNode?.type === 'group' || sourceNode?.type === 'team') {
+        for (const memberEdge of graph?.edges ?? []) {
+          if (memberEdge.kind === 'member' && memberEdge.target === edge.source) {
+            edges.add(memberEdge.id)
+            nodes.add(memberEdge.source)
+            nodes.add(memberEdge.target)
+          }
+        }
+        if (sourceNode?.type === 'team') {
+          for (const placedItem of placed.values()) {
+            if (columnOf(placedItem.node) === 'subject') nodes.add(placedItem.node.id)
+          }
+        }
+      }
+      return { nodes, edges }
+    }
+
+    // 来源 2：「只看待审批」聚焦开关（未选具体某条时显示全部待审批并集）
     if (focusPending) return pendingRelated
 
     const nodes = new Set<string>()
@@ -323,7 +350,7 @@ export default function ShareGraph({
       }
     }
     return { nodes, edges }
-  }, [hovered, focusPending, pendingRelated, graph, placed])
+  }, [hovered, focusPending, focusedEdgeId, pendingRelated, graph, placed])
 
   if (loading) {
     return (

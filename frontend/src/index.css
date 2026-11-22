@@ -2684,6 +2684,52 @@ html[data-theme='dark'] .ant-card {
   opacity: 0.75;
 }
 
+/* 聚焦模式的待审批逐条切换条：轻量胶囊，只切换查看对象，不放审批按钮 */
+.share-focus-list {
+  display: flex;
+  gap: 6px;
+  margin-top: var(--ws-space-2);
+  padding-bottom: 4px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.share-focus-list::-webkit-scrollbar {
+  display: none;
+}
+
+.share-focus-chip {
+  flex: 0 0 auto;
+  max-width: 240px;
+  padding: 5px 12px;
+  border: 1px solid var(--ant-color-border-secondary);
+  border-radius: 999px;
+  background: var(--ant-color-bg-container);
+  color: var(--ant-color-text-secondary);
+  font-family: inherit;
+  font-size: var(--ws-font-caption);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  cursor: pointer;
+  transition:
+    border-color var(--ws-motion-fast) var(--ws-ease),
+    background var(--ws-motion-fast) var(--ws-ease),
+    color var(--ws-motion-fast) var(--ws-ease);
+}
+
+.share-focus-chip:hover {
+  border-color: var(--ant-color-primary-border);
+  color: var(--ant-color-text);
+}
+
+.share-focus-chip.is-active {
+  border-color: var(--ant-color-primary-border);
+  background: var(--ant-color-primary-bg);
+  color: var(--ant-color-primary-text);
+  font-weight: 600;
+}
+
 /* 待审批边的审批浮层：详情在上、批准/驳回按钮在下 */
 .share-graph__decide {
   display: flex;
