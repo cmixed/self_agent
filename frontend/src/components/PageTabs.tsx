@@ -1,5 +1,7 @@
 import type { ReactNode } from 'react'
 
+import { useShortcut } from '../state/shortcuts'
+
 export interface PageTabItem {
   key: string
   label: ReactNode
@@ -15,6 +17,12 @@ interface PageTabsProps {
   extra?: ReactNode
 }
 
+/** 为第 N 个标签注册数字键；每个实例只调用一次 hook，标签数量变化也不会破坏 hook 顺序。 */
+function TabShortcut({ index, onTrigger }: { index: number; onTrigger: () => void }) {
+  useShortcut(`tab:${index + 1}`, onTrigger)
+  return null
+}
+
 /**
  * 内容区顶部的页面分区标签栏（胶囊条）：横跨内容区，标签均分宽度，右端可挂状态胶囊。
  * 任务历史 / 预设任务 / 长期记忆 / 技能 / 知识库 / 团队 / 设置统一使用，
@@ -23,13 +31,22 @@ interface PageTabsProps {
 export default function PageTabs({ label, items, activeKey, onChange, extra }: PageTabsProps) {
   return (
     <div className="tabbar" role="tablist" aria-label={label}>
+      {/* 数字键 1-9 对应从左到右的标签；页面卸载后自动注销，不影响其他页面 */}
+      {items.slice(0, 9).map((item, index) => (
+        <TabShortcut
+          key={item.key}
+          index={index}
+          onTrigger={() => onChange(item.key)}
+        />
+      ))}
       <div className="tabbar__tabs">
-        {items.map((item) => (
+        {items.map((item, index) => (
           <button
             key={item.key}
             type="button"
             role="tab"
             aria-selected={activeKey === item.key}
+            aria-keyshortcuts={index < 9 ? String(index + 1) : undefined}
             className={`tabbar__item${activeKey === item.key ? ' is-active' : ''}`}
             onClick={() => onChange(item.key)}
           >

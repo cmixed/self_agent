@@ -3672,9 +3672,10 @@ html[data-theme='dark'] .ant-card {
   height: 34px;
   padding: 0 12px;
   line-height: 1;
-  border: 0;
+  /* 未选中态也给一圈淡框，明确「这是可点的按钮」，不要只剩文字 */
+  border: 1px solid var(--ant-color-border-secondary);
   border-radius: var(--ws-radius);
-  background: transparent;
+  background: color-mix(in srgb, var(--ant-color-bg-container) 60%, transparent);
   color: var(--ant-color-text-secondary);
   font-family: inherit;
   font-size: var(--ws-font-secondary);
@@ -3682,15 +3683,18 @@ html[data-theme='dark'] .ant-card {
   cursor: pointer;
   transition:
     background var(--ws-motion-fast) var(--ws-ease),
+    border-color var(--ws-motion-fast) var(--ws-ease),
     color var(--ws-motion-fast) var(--ws-ease);
 }
 
 .tabbar__item:hover {
+  border-color: var(--ant-color-primary-border);
   background: var(--ant-color-fill-quaternary);
   color: var(--ant-color-text);
 }
 
 .tabbar__item.is-active {
+  border-color: var(--ant-color-primary-border);
   background: var(--ant-color-primary-bg);
   color: var(--ant-color-primary-text);
   font-weight: 600;

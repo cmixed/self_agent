@@ -108,6 +108,14 @@ export function hotkeysFor(isAdmin: boolean): HotkeyDef[] {
   const pages = PAGE_ORDER.filter((key) => isAdmin || key !== 'team')
   return [
     ...BASE_HOTKEYS,
+    // 数字键切换当前页顶部标签栏的第 N 个板块；没有标签栏的页面不会注册处理函数，按键不生效
+    ...Array.from({ length: 9 }, (_, index) => ({
+      id: `tab:${index + 1}`,
+      combo: String(index + 1),
+      title: `切换到第 ${index + 1} 个板块`,
+      group: '当前页面' as HotkeyGroup,
+      description: '当前页有顶部标签栏时生效；输入框聚焦时不响应',
+    })),
     ...pages.map((key) => ({
       id: `page:${key}`,
       combo: `g ${PAGE_KEYS[key]}`,
