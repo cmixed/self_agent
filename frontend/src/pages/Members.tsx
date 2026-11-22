@@ -66,7 +66,13 @@ import {
   updateMember,
 } from '../services/auth'
 import type { ApiKey, Member } from '../services/auth'
-import type { GroupItem, GroupMember, ShareGraphData, ShareItem } from '../types/api'
+import type {
+  GraphNode,
+  GroupItem,
+  GroupMember,
+  ShareGraphData,
+  ShareItem,
+} from '../types/api'
 
 const { Text, Paragraph } = Typography
 
@@ -135,6 +141,8 @@ export default function TeamPage() {
 
   const [graph, setGraph] = useState<ShareGraphData | null>(null)
   const [graphLoading, setGraphLoading] = useState(false)
+  /** 关系图选中的节点：下方联动显示与它相关的共享（成员/组/库/全团队） */
+  const [selectedGraphNode, setSelectedGraphNode] = useState<GraphNode | null>(null)
 
   const [apiKeys, setApiKeys] = useState<ApiKey[]>([])
   const [keyLoading, setKeyLoading] = useState(false)
@@ -423,11 +431,13 @@ export default function TeamPage() {
 
   // --- 共享审批 ---
 
-  const handleDecideShare = async (share: ShareItem, approve: boolean) => {
-    setBusyKey(`share-${share.share_id}`)
+  const handleDecideShare = async (shareId: string, approve: boolean) => {
+    setBusyKey(`share-${shareId}`)
     try {
-      await decideShare(share.share_id, approve)
+      await decideShare(shareId, approve)
       message.success(approve ? '已批准该共享' : '已驳回该共享')
+      // 处理完清除选中：该节点的关联列表已变化，避免停留在旧结果上
+      setSelectedGraphNode(null)
       await Promise.all([loadShares(shareView), loadGraph()])
     } catch (err) {
       message.error(err instanceof Error ? err.message : '审批失败')
@@ -939,7 +949,7 @@ export default function TeamPage() {
                 size="small"
                 icon={<CheckOutlined />}
                 loading={busyKey === `share-${record.share_id}`}
-                onClick={() => void handleDecideShare(record, true)}
+                onClick={() => void handleDecideShare(record.share_id, true)}
               >
                 批准
               </Button>
@@ -948,7 +958,7 @@ export default function TeamPage() {
                 size="small"
                 danger
                 icon={<CloseOutlined />}
-                onClick={() => void handleDecideShare(record, false)}
+                onClick={() => void handleDecideShare(record.share_id, false)}
               >
                 驳回
               </Button>
@@ -975,6 +985,15 @@ export default function TeamPage() {
       },
     },
   ]
+
+  // 「待审批」视图里每行状态必然相同，状态列冗余；「全部关系」视图保留以区分已生效/已驳回
+  const shareTableColumns = useMemo(
+    () =>
+      shareView === 'pending'
+        ? shareColumns.filter((column) => column.title !== '状态')
+        : shareColumns,
+    [shareView, shareColumns],
+  )
 
   const capsExplain = (
     <Card size="small" title="权限是怎么组合出来的" className="kb-caps-explain">
@@ -1039,7 +1058,7 @@ export default function TeamPage() {
           loading={shareLoading}
           dataSource={shares}
           pagination={shares.length > 10 ? { pageSize: 10 } : false}
-          columns={shareColumns}
+          columns={shareTableColumns}
           scroll={{ x: 'max-content' }}
           locale={{
             emptyText: (
@@ -1061,6 +1080,31 @@ export default function TeamPage() {
 
   // --- 关系图 ---
 
+  // 关系图选中节点 → 相关的共享条目（下方联动列表复用表格列定义）
+  // 节点 id 带类型前缀（user:/group:/kb:/team:*），与 ShareItem 的字段对应
+  const selectedNodeShares = useMemo(() => {
+    const node = selectedGraphNode
+    if (!node) return []
+    if (node.type === 'kb') {
+      const kbId = node.id.replace(/^kb:/, '')
+      return shares.filter((share) => share.kb_id === kbId)
+    }
+    if (node.type === 'user') {
+      const userId = node.id.replace(/^user:/, '')
+      return shares.filter(
+        (share) => share.subject_type === 'user' && share.subject_id === userId,
+      )
+    }
+    if (node.type === 'group') {
+      const groupId = node.id.replace(/^group:/, '')
+      return shares.filter(
+        (share) => share.subject_type === 'group' && share.subject_id === groupId,
+      )
+    }
+    // team:* —— 全团队共享
+    return shares.filter((share) => share.subject_type === 'team')
+  }, [selectedGraphNode, shares])
+
   const graphTab = (
     <Card
       variant="borderless"
@@ -1080,10 +1124,46 @@ export default function TeamPage() {
       }
     >
       <Paragraph type="secondary" style={{ marginTop: 0 }}>
-        成员 → 分组 → 知识库。实线是已生效的共享，虚线是等待审批的申请；箭头颜色表示授予的能力。
-        管理员能看到全部关系，但看不到库里的内容。
+        成员 → 分组 → 知识库。实线是已生效的共享，虚线是等待审批的申请（点击虚线可直接批准/驳回）；
+        箭头颜色表示授予的能力。点击任意节点查看与它相关的共享。管理员能看到全部关系，但看不到库里的内容。
       </Paragraph>
-      <ShareGraph graph={graph} loading={graphLoading} />
+      <ShareGraph
+        graph={graph}
+        loading={graphLoading}
+        onSelectNode={setSelectedGraphNode}
+        selectedNodeId={selectedGraphNode?.id ?? null}
+        onDecideShare={(edge, approve) => void handleDecideShare(edge.id, approve)}
+        busyShareId={busyKey.startsWith('share-') ? busyKey.slice('share-'.length) : undefined}
+      />
+
+      {selectedGraphNode ? (
+        <Card
+          size="small"
+          title={`与「${selectedGraphNode.label}」相关的共享（${selectedNodeShares.length}）`}
+          extra={
+            <Button type="text" size="small" onClick={() => setSelectedGraphNode(null)}>
+              清除选择
+            </Button>
+          }
+          style={{ marginTop: 12 }}
+        >
+          <Table<ShareItem>
+            rowKey="share_id"
+            size="small"
+            dataSource={selectedNodeShares}
+            columns={shareColumns}
+            pagination={selectedNodeShares.length > 8 ? { pageSize: 8 } : false}
+            locale={{
+              emptyText: (
+                <EmptyState
+                  title="没有相关共享"
+                  hint="该节点当前没有共享关系；试试点其他成员、分组或知识库"
+                />
+              ),
+            }}
+          />
+        </Card>
+      ) : null}
     </Card>
   )
 

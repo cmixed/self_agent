@@ -2684,6 +2684,19 @@ html[data-theme='dark'] .ant-card {
   opacity: 0.75;
 }
 
+/* 待审批边的审批浮层：详情在上、批准/驳回按钮在下 */
+.share-graph__decide {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ws-space-2);
+  min-width: 200px;
+}
+
+.share-graph__decide .share-graph__tip {
+  padding-bottom: var(--ws-space-1);
+  border-bottom: 1px solid var(--ant-color-border-secondary);
+}
+
 .share-graph__legend {
   display: flex;
   flex-wrap: wrap;

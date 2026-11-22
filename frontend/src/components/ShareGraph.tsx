@@ -1,4 +1,4 @@
-import { Empty, Spin, Tooltip } from 'antd'
+import { Button, Empty, Popover, Space, Spin, Tooltip } from 'antd'
 import { useMemo, useState } from 'react'
 
 import type { DocumentCaps, GraphEdge, GraphNode, ShareGraphData } from '../types/api'
@@ -197,10 +197,22 @@ export default function ShareGraph({
   graph,
   loading = false,
   onSelectKb,
+  onSelectNode,
+  selectedNodeId,
+  onDecideShare,
+  busyShareId,
 }: {
   graph: ShareGraphData | null
   loading?: boolean
+  /** 点击知识库节点跳到知识库页（知识库页用） */
   onSelectKb?: (kbId: string) => void
+  /** 点击任意节点切换选中（团队管理页用），再次点击同一节点取消 */
+  onSelectNode?: (node: GraphNode | null) => void
+  selectedNodeId?: string | null
+  /** 待审批边直接审批：参数是 share 边与是否批准 */
+  onDecideShare?: (edge: GraphEdge, approve: boolean) => void
+  /** 正在处理的 share_id，用于按钮 loading */
+  busyShareId?: string
 }) {
   const shareEdges = useMemo(
     () => (graph?.edges ?? []).filter((edge) => edge.kind === 'share'),
@@ -394,21 +406,60 @@ export default function ShareGraph({
             </g>
           )
           if (isMember) return edgeNode
+          const tip = (
+            <div className="share-graph__tip">
+              <strong>
+                {from?.label ?? ''} → {to?.label ?? ''}
+              </strong>
+              <div>{item.dashed ? '待审批' : `能力：${capLabel(item.edge.caps)}`}</div>
+              {item.edge.requested_by_name ? (
+                <div>发起人：{item.edge.requested_by_name}</div>
+              ) : null}
+            </div>
+          )
+          // 待审批边：点击弹出审批浮层，直接在图上处理，不用切回表格
+          if (item.dashed && onDecideShare) {
+            return (
+              <Popover
+                key={item.edge.id}
+                trigger="click"
+                placement="top"
+                content={
+                  <div className="share-graph__decide">
+                    {tip}
+                    <Space size={8}>
+                      <Button
+                        type="primary"
+                        size="small"
+                        loading={busyShareId === item.edge.id}
+                        onClick={(event) => {
+                          event.stopPropagation()
+                          onDecideShare(item.edge, true)
+                        }}
+                      >
+                        批准
+                      </Button>
+                      <Button
+                        size="small"
+                        danger
+                        disabled={busyShareId === item.edge.id}
+                        onClick={(event) => {
+                          event.stopPropagation()
+                          onDecideShare(item.edge, false)
+                        }}
+                      >
+                        驳回
+                      </Button>
+                    </Space>
+                  </div>
+                }
+              >
+                {edgeNode}
+              </Popover>
+            )
+          }
           return (
-            <Tooltip
-              key={item.edge.id}
-              title={
-                <div className="share-graph__tip">
-                  <strong>
-                    {from?.label ?? ''} → {to?.label ?? ''}
-                  </strong>
-                  <div>{item.dashed ? '待审批' : `能力：${capLabel(item.edge.caps)}`}</div>
-                  {item.edge.requested_by_name ? (
-                    <div>发起人：{item.edge.requested_by_name}</div>
-                  ) : null}
-                </div>
-              }
-            >
+            <Tooltip key={item.edge.id} title={tip}>
               {edgeNode}
             </Tooltip>
           )
@@ -436,6 +487,9 @@ export default function ShareGraph({
           const isHovered = hovered === node.id
           const isRelated = related?.nodes.has(node.id) ?? false
           const isDimmed = related !== null && !isRelated
+          const isSelected = selectedNodeId === node.id
+          // 团队页：任意节点可选中做联动；知识库页：仅库节点可点击跳转
+          const selectable = Boolean(onSelectNode) || (node.type === 'kb' && Boolean(onSelectKb))
           // 全团队共享的库常驻徽标；标题相应截短，避免与右上角徽标重叠
           const hasTeamBadge = node.type === 'kb' && teamSharedKbIds.has(node.id)
           const labelMax = hasTeamBadge ? 10 : 16
@@ -444,15 +498,19 @@ export default function ShareGraph({
               key={node.id}
               transform={`translate(${x}, ${y})`}
               className={
-                node.type === 'kb' && onSelectKb ? 'share-graph__node--clickable' : undefined
+                selectable
+                  ? `share-graph__node--clickable${isSelected ? ' is-selected' : ''}`
+                  : undefined
               }
               opacity={isDimmed ? 0.18 : 1}
               onMouseEnter={() => setHovered(node.id)}
               onMouseLeave={() => setHovered(null)}
               onClick={
-                node.type === 'kb' && onSelectKb
-                  ? () => onSelectKb(node.id.replace('kb:', ''))
-                  : undefined
+                onSelectNode
+                  ? () => onSelectNode(isSelected ? null : node)
+                  : node.type === 'kb' && onSelectKb
+                    ? () => onSelectKb(node.id.replace('kb:', ''))
+                    : undefined
               }
             >
               {withMembers ? null : (
@@ -465,11 +523,11 @@ export default function ShareGraph({
                 fill={style.fill}
                 // 用 primary-text 而不是 primary：深色下 #0f766e 描边在深底上看不见
                 stroke={
-                  isHovered || node.is_me || isRelated
+                  isHovered || isSelected || node.is_me || isRelated
                     ? 'var(--ant-color-primary-text)'
                     : style.stroke
                 }
-                strokeWidth={isHovered ? 2 : isRelated || node.is_me ? 1.5 : 1}
+                strokeWidth={isSelected ? 2.5 : isHovered ? 2 : isRelated || node.is_me ? 1.5 : 1}
               />
               <text
                 x={16}
