@@ -561,10 +561,6 @@ export default function ShareGraph({
           <i className="is-dashed" />
           待审批
         </span>
-        <span className="share-graph__legend-item">
-          <i className="is-team-badge" />
-          全员可见
-        </span>
       </div>
     </div>
   )
