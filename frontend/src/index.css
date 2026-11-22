@@ -2444,6 +2444,13 @@ html[data-theme='dark'] .ant-card {
   align-items: start;
 }
 
+/* 侧栏两张卡片纵向堆叠：显式给出卡片间距，避免标题栏与前一张卡片贴边 */
+.kb-sidebar {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ws-space-3);
+}
+
 .kb-sidebar .ant-card-body {
   display: flex;
   flex-direction: column;
