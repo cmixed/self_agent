@@ -2697,46 +2697,6 @@ html[data-theme='dark'] .ant-card {
   border-bottom: 1px solid var(--ant-color-border-secondary);
 }
 
-/* 待审批清单条目：整行可点聚焦，选中态用主色描边与图上聚焦呼应 */
-.share-pending-item {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--ws-space-2);
-  padding: 8px 12px;
-  border: 1px solid var(--ant-color-border-secondary);
-  border-radius: var(--ws-radius);
-  background: var(--ant-color-bg-container);
-  cursor: pointer;
-  transition:
-    border-color var(--ws-motion-fast) var(--ws-ease),
-    background var(--ws-motion-fast) var(--ws-ease);
-}
-
-.share-pending-item:hover {
-  border-color: var(--ant-color-primary-border);
-}
-
-.share-pending-item.is-focused {
-  border-color: var(--ant-color-primary);
-  background: var(--ant-color-primary-bg);
-}
-
-.share-pending-item__main {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px;
-  min-width: 0;
-}
-
-@media (max-width: 768px) {
-  .share-pending-item {
-    flex-direction: column;
-    align-items: flex-start;
-  }
-}
-
 .share-graph__legend {
   display: flex;
   flex-wrap: wrap;
