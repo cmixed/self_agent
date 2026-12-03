@@ -21,8 +21,29 @@ export const LAYOUT = {
   drawerWidth: 248,
 } as const
 
-/** 品牌主色：青绿（取自 self-web 的 accent 深色档，白字对比 ≈ 4.9:1）。 */
-export const BRAND_PRIMARY = '#0f766e'
+/**
+ * 唯一强调色（accent）：一套青绿，不再保留第二强调色。
+ * 实心态是「顶部略亮 + 底部略深」的一段渐变，配米白字；
+ * 文字 / 图标态单独一档，保证小面积也读得清。
+ */
+export const ACCENT = {
+  dark: {
+    solid: '#11665f',
+    top: '#177a70',
+    ink: '#f1f8f5',
+    sheen: 'rgba(210, 245, 235, 0.12)',
+  },
+  light: {
+    solid: '#0f766e',
+    top: '#128175',
+    ink: '#f4faf8',
+    sheen: 'rgba(204, 250, 238, 0.24)',
+  },
+} as const
+
+/** 等宽字形：数字、ID、键帽、计数统一用这一串回退。 */
+export const FONT_MONO =
+  "'JetBrains Mono', 'SF Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace"
 
 /**
  * 青绿色阶（对齐 self-web 的 accent 家族）。
@@ -97,6 +118,18 @@ export const STATUS = {
   },
 } as const
 
+/**
+ * 共享关系图的能力色：只用于图形（边 / 图例），不参与正文对比。
+ * 放在色板里，组件不再各自写 hex；深色下的可读性由描边宽度与图例文字兜底。
+ */
+export const CAPABILITY = {
+  search: '#d48806',
+  list: '#1677ff',
+  read: '#389e0d',
+  write: '#722ed1',
+  pending: '#fa8c16',
+} as const
+
 /** 圆角（克制：6 / 8 / 12）。 */
 export const RADIUS = { sm: 6, md: 8, lg: 12 } as const
 
@@ -111,6 +144,7 @@ export function buildThemeConfig(mode: ResolvedTheme): ThemeConfig {
   const dark = mode === 'dark'
   const s = dark ? SURFACE.dark : SURFACE.light
   const st = dark ? STATUS.dark : STATUS.light
+  const accent = dark ? ACCENT.dark : ACCENT.light
 
   return {
     algorithm: dark ? theme.darkAlgorithm : theme.defaultAlgorithm,
@@ -118,9 +152,9 @@ export function buildThemeConfig(mode: ResolvedTheme): ThemeConfig {
     cssVar: { key: 'sa' },
     token: {
       // --- 品牌 ---
-      colorPrimary: TEAL[600],
-      colorPrimaryHover: dark ? '#129184' : TEAL[700],
-      colorPrimaryActive: TEAL[700],
+      colorPrimary: accent.solid,
+      colorPrimaryHover: dark ? accent.top : TEAL[700],
+      colorPrimaryActive: dark ? accent.solid : TEAL[700],
       colorLink: dark ? TEAL[400] : TEAL[700],
       colorLinkHover: dark ? TEAL[300] : TEAL[600],
       colorLinkActive: TEAL[700],
@@ -168,6 +202,7 @@ export function buildThemeConfig(mode: ResolvedTheme): ThemeConfig {
       fontSizeHeading4: 20,
       fontFamily:
         "-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif",
+      fontFamilyCode: FONT_MONO,
 
       // --- 阴影（克制） ---
       boxShadow: dark ? '0 1px 2px rgba(0, 0, 0, 0.35)' : '0 1px 2px rgba(16, 24, 40, 0.05)',
@@ -197,6 +232,16 @@ export function buildThemeConfig(mode: ResolvedTheme): ThemeConfig {
         primaryShadow: 'none',
         defaultShadow: 'none',
         fontWeight: 500,
+        // 按钮用「体 + 顶部 1px 受光」，不画整圈颜色边框（受光在 index.css 里补）
+        primaryColor: accent.ink,
+        defaultBg: dark ? 'rgba(95, 209, 181, 0.12)' : 'rgba(15, 118, 110, 0.06)',
+        defaultBorderColor: 'transparent',
+        defaultColor: s.text,
+        defaultHoverBg: dark ? 'rgba(95, 209, 181, 0.20)' : 'rgba(15, 118, 110, 0.13)',
+        defaultHoverBorderColor: 'transparent',
+        defaultHoverColor: dark ? TEAL[300] : TEAL[700],
+        defaultActiveBorderColor: 'transparent',
+        defaultActiveColor: dark ? TEAL[200] : TEAL[700],
       },
       Card: {
         headerFontSize: 14,

@@ -1,7 +1,8 @@
 /* =============================================================================
    全局样式
-   - 统一实色分层：无毛玻璃、无渐变；层级靠边框与表面色阶
-   - 组件颜色统一走 antd CSS 变量（--ant-*），随深浅主题自动切换
+   - 颜色单一来源：theme/config.ts 的色板 → antd 语义变量（--ant-*）+ 材质角色（--ws-*）
+   - 组件只读角色 / 语义变量，不写死 hex 与 rgba
+   - 材质对齐 self-web：面板半透明、顶部 1px 受光、边界读成「面结束处的一线光」
    ============================================================================= */
 
 html,
@@ -18,7 +19,6 @@ html[data-theme='light'] {
 
 html[data-theme='dark'] {
   color-scheme: dark;
-  --ws-shadow-raised: 0 6px 16px rgba(0, 0, 0, 0.45);
 }
 
 /* 尊重系统「减少动态效果」：只把时长归零，不影响颜色/布局 */
@@ -70,20 +70,80 @@ html[data-theme='dark'] {
   height: 0;
 }
 
-/* 页级柔光：两团极淡的青光斑（对齐 self-web 的 --mica-wash），
-   静态铺在 body 上，侧栏与顶栏做成半透明后才会透出层次，零每帧开销。 */
+/* 材质角色（--ws-*）的首帧兜底。
+   运行时以 theme/cssVars.ts 的 THEME_CSS_VARS 为准（main.tsx 在首渲染前写入，
+   切换主题时由 useUiPreferences 重写）；这里保留同值，避免模块脚本执行前
+   body / 侧栏 / 顶栏拿到空变量。改色时两处一起改，cssVars.test.ts 会校验关键项。 */
 :root {
+  --ws-bg: #0c1714;
   --ws-glow-1: rgba(95, 209, 181, 0.16);
   --ws-glow-2: rgba(76, 150, 190, 0.12);
-  --ws-glass: rgba(28, 42, 48, 0.66);
-  --ws-panel-edge: rgba(190, 245, 230, 0.07);
+  --ws-surface-chrome: rgba(28, 42, 48, 0.9);
+  --ws-surface-card: rgba(28, 42, 48, 0.8);
+  --ws-surface-card-hover: rgba(28, 42, 48, 0.62);
+  --ws-surface-raised: rgba(95, 209, 181, 0.16);
+  --ws-surface-popover: #1c2a30;
+  --ws-line: rgba(120, 190, 180, 0.22);
+  --ws-line-soft: rgba(120, 190, 180, 0.12);
+  --ws-sheen: rgba(210, 255, 245, 0.09);
+  --ws-edge: rgba(150, 220, 205, 0.16);
+  --ws-rim: rgba(190, 245, 230, 0.14);
+  --ws-ink: #e8eded;
+  --ws-ink-dim: #b0c4c4;
+  --ws-ink-muted: #93a9aa;
+  --ws-accent-solid: #11665f;
+  --ws-accent-top: #177a70;
+  --ws-accent-ink: #f1f8f5;
+  --ws-accent-sheen: rgba(210, 245, 235, 0.12);
+  --ws-accent-fill: linear-gradient(180deg, #177a70, #11665f);
+  --ws-accent-soft: rgba(95, 209, 181, 0.2);
+  --ws-accent-border: rgba(95, 209, 181, 0.58);
+  --ws-chip: rgba(95, 209, 181, 0.1);
+  --ws-chip-hover: rgba(95, 209, 181, 0.18);
+  --ws-chip-sheen: rgba(210, 255, 245, 0.085);
+  --ws-dock-bg: rgba(28, 42, 48, 0.8);
+  --ws-dock-key: rgba(95, 209, 181, 0.14);
+  --ws-dock-sheen: rgba(210, 255, 245, 0.1);
+  --ws-scrim: rgba(0, 0, 0, 0.55);
+  --ws-shadow-raised: 0 6px 16px rgba(0, 0, 0, 0.45);
+  --ws-shadow-popover: 0 18px 48px -18px rgba(0, 0, 0, 0.5);
+  --ws-font-mono:
+    'JetBrains Mono', 'SF Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 }
 
 html[data-theme='light'] {
+  --ws-bg: #d0e2db;
   --ws-glow-1: rgba(120, 180, 170, 0.14);
   --ws-glow-2: rgba(110, 140, 150, 0.1);
-  --ws-glass: rgba(242, 248, 249, 0.7);
-  --ws-panel-edge: rgba(255, 255, 255, 0.85);
+  --ws-surface-chrome: rgba(231, 240, 242, 0.66);
+  --ws-surface-card: rgba(242, 248, 249, 0.78);
+  --ws-surface-card-hover: rgba(242, 248, 249, 0.58);
+  --ws-surface-raised: rgba(15, 118, 110, 0.1);
+  --ws-surface-popover: #f3f9fa;
+  --ws-line: rgba(90, 140, 130, 0.26);
+  --ws-line-soft: rgba(90, 140, 130, 0.14);
+  --ws-sheen: rgba(246, 255, 252, 0.85);
+  --ws-edge: rgba(15, 118, 110, 0.13);
+  --ws-rim: rgba(15, 118, 110, 0.22);
+  --ws-ink: #162221;
+  --ws-ink-dim: #3f5656;
+  --ws-ink-muted: #465a5a;
+  --ws-accent-solid: #0f766e;
+  --ws-accent-top: #128175;
+  --ws-accent-ink: #f4faf8;
+  --ws-accent-sheen: rgba(204, 250, 238, 0.24);
+  --ws-accent-fill: linear-gradient(180deg, #128175, #0f766e);
+  --ws-accent-soft: rgba(15, 118, 110, 0.12);
+  --ws-accent-border: rgba(15, 118, 110, 0.55);
+  --ws-chip: rgba(15, 118, 110, 0.08);
+  --ws-chip-hover: rgba(15, 118, 110, 0.13);
+  --ws-chip-sheen: rgba(224, 255, 248, 0.52);
+  --ws-dock-bg: rgba(242, 248, 249, 0.78);
+  --ws-dock-key: rgba(15, 118, 110, 0.1);
+  --ws-dock-sheen: rgba(228, 255, 249, 0.52);
+  --ws-scrim: rgba(20, 40, 36, 0.32);
+  --ws-shadow-raised: 0 4px 12px rgba(30, 60, 55, 0.1);
+  --ws-shadow-popover: 0 18px 48px -18px rgba(30, 60, 55, 0.22);
 }
 
 body {
@@ -93,14 +153,16 @@ body {
      挂载后由下面这层「底色 + 两团柔光」接管 */
   background:
     radial-gradient(1100px 620px at 6% -12%, var(--ws-glow-1), transparent 62%),
-    radial-gradient(900px 540px at 98% 110%, var(--ws-glow-2), transparent 58%), #d0e2db;
+    radial-gradient(900px 540px at 98% 110%, var(--ws-glow-2), transparent 58%),
+    var(--ws-bg, #d0e2db);
   background-attachment: fixed;
 }
 
 html[data-theme='dark'] body {
   background:
     radial-gradient(1100px 620px at 6% -12%, var(--ws-glow-1), transparent 62%),
-    radial-gradient(900px 540px at 98% 110%, var(--ws-glow-2), transparent 58%), #0c1714;
+    radial-gradient(900px 540px at 98% 110%, var(--ws-glow-2), transparent 58%),
+    var(--ws-bg, #0c1714);
   background-attachment: fixed;
 }
 
@@ -141,8 +203,6 @@ html[data-theme='dark'] body {
   --ws-motion-fast: 120ms;
   --ws-motion: 160ms;
   --ws-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
-  /* 悬停抬升阴影：与 theme/config.ts 的 boxShadowSecondary 同值 */
-  --ws-shadow-raised: 0 4px 12px rgba(16, 24, 40, 0.08);
 
   /* 尺寸 */
   --ws-sidebar-w: 236px;
@@ -159,6 +219,55 @@ html[data-theme='dark'] body {
   --ws-z-dropdown: 1000;
   --ws-z-modal: 1100;
   --ws-z-toast: 1200;
+}
+
+/* --- 受光例外：按钮用「体 + 顶部 1px 受光」立起来，不画整圈颜色边框 -------- */
+/* 输入框、焦点环、代码角标仍保留边框：那是可编辑 / 可定位的控件，不是装饰。 */
+.ant-btn-default:not(:disabled) {
+  box-shadow: inset 0 1px 0 var(--ws-chip-sheen);
+}
+
+.ant-btn-default:not(:disabled):hover {
+  box-shadow: inset 0 1px 0 var(--ws-chip-sheen);
+}
+
+.ant-btn-primary:not(:disabled) {
+  box-shadow: inset 0 1px 0 var(--ws-accent-sheen);
+}
+
+/* --- 减少透明度：把玻璃回退成不透明面板，保留受光边以维持层级 -------------- */
+@media (prefers-reduced-transparency: reduce) {
+  .app-sider,
+  .app-header {
+    background: var(--ant-color-bg-container);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+
+  .ant-card,
+  .ant-card-hoverable:hover {
+    background: var(--ant-color-bg-container);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+
+  .dock__bar {
+    background: var(--ant-color-bg-elevated);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+
+  .ant-modal .ant-modal-content,
+  .ant-drawer .ant-drawer-content,
+  .shortcut-help-modal .ant-modal-content {
+    background: var(--ant-color-bg-elevated);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+
+  .shortcut-help-modal .ant-modal-content::before {
+    display: none;
+  }
 }
 
 /* --- 状态色统一：把 antd 固定色盘收敛到品牌低饱和状态色 -------------------- */
@@ -216,11 +325,13 @@ html[data-theme='dark'] body {
   position: sticky;
   top: 0;
   height: 100vh;
-  background: var(--ws-glass);
+  background: var(--ws-surface-chrome);
   -webkit-backdrop-filter: blur(18px) saturate(150%);
   backdrop-filter: blur(18px) saturate(150%);
-  border-right: 1px solid var(--ant-color-border);
-  box-shadow: none;
+  /* 边界不再画描边：顶受光 + 一线接缝，读成「面在这里结束」 */
+  box-shadow:
+    inset 0 1px 0 var(--ws-sheen),
+    inset -1px 0 0 var(--ws-edge);
 }
 
 .app-sider .ant-layout-sider-children {
@@ -241,14 +352,16 @@ html[data-theme='dark'] body {
   height: 34px;
   flex: 0 0 34px;
   border-radius: var(--ws-radius);
-  background: var(--ant-color-primary);
-  color: #fff;
+  background: var(--ws-accent-fill);
+  color: var(--ws-accent-ink);
+  font-family: var(--ws-font-mono);
   font-weight: 700;
   font-size: var(--ws-font-secondary);
   letter-spacing: 0.5px;
   display: flex;
   align-items: center;
   justify-content: center;
+  box-shadow: inset 0 1px 0 var(--ws-accent-sheen);
 }
 
 .brand-text {
@@ -341,10 +454,13 @@ html[data-theme='dark'] body {
   align-items: center;
   gap: var(--ws-space-2);
   padding: 0 var(--ws-space-4);
-  background: var(--ws-glass);
+  background: var(--ws-surface-chrome);
   -webkit-backdrop-filter: blur(18px) saturate(150%);
   backdrop-filter: blur(18px) saturate(150%);
-  border-bottom: 1px solid var(--ant-color-border);
+  border-bottom: 0;
+  box-shadow:
+    inset 0 1px 0 var(--ws-sheen),
+    0 1px 0 var(--ws-edge);
 }
 
 .app-header-actions {
@@ -373,15 +489,18 @@ html[data-theme='dark'] body {
    组件密度高，每张卡每帧重模糊代价太大），让 body 的柔光与底色透上来；
    顶部 1px 受光边补出「被照亮」的厚度，这是 self-web 里玻璃感的真正来源。 */
 .ant-card {
-  border-color: var(--ant-color-border);
-  background: color-mix(in srgb, var(--ant-color-bg-container) 84%, transparent);
-  box-shadow: inset 0 1px 0 var(--ws-panel-edge);
+  /* 半透明面板：深浅两档都由材质角色给出，页面不再各写一套 color-mix */
+  border-color: var(--ws-line);
+  background: var(--ws-surface-card);
+  box-shadow: inset 0 1px 0 var(--ws-rim);
 }
 
-/* 深色面板本身够暗，再透一档才看得出背景柔光；浅色保持 84%，
-   太透会让文字压在光斑上，反而不好读 */
-html[data-theme='dark'] .ant-card {
-  background: color-mix(in srgb, var(--ant-color-bg-container) 78%, transparent);
+/* 只有可交互卡片在 hover 时透出真玻璃；静止时不挂常驻 backdrop-filter，
+   避免每帧重模糊。指针离开即归零，全站静止态仍是零开销。 */
+.ant-card-hoverable:hover {
+  background: var(--ws-surface-card-hover);
+  -webkit-backdrop-filter: blur(12px) saturate(142%);
+  backdrop-filter: blur(12px) saturate(142%);
 }
 
 /* 卡片里的表格跟卡片同底，否则会透出一块实色「补丁」 */
@@ -409,14 +528,16 @@ html[data-theme='dark'] .ant-card {
   align-items: center;
   gap: 4px;
   padding: 5px 7px;
-  border: 1px solid var(--ant-color-border);
-  border-radius: 999px;
-  background: color-mix(in srgb, var(--ant-color-bg-elevated) 74%, transparent);
+  /* 托盘用 16px 圆角，不再做 999px 胶囊：形状由明度差与间隙给出，不画框 */
+  border: 0;
+  border-radius: 16px;
+  background: var(--ws-dock-bg);
   -webkit-backdrop-filter: blur(20px) saturate(160%);
   backdrop-filter: blur(20px) saturate(160%);
   box-shadow:
-    0 16px 40px -18px rgba(0, 0, 0, 0.55),
-    inset 0 1px 0 var(--ws-panel-edge);
+    var(--ws-shadow-popover),
+    inset 0 1px 0 var(--ws-dock-sheen),
+    inset 0 0 0 1px var(--ws-edge);
 }
 
 /* 四段之间用 1px 竖线分隔；空段（如无页面操作、无任务）不占宽 */
@@ -433,7 +554,8 @@ html[data-theme='dark'] .ant-card {
   width: 1px;
   height: 20px;
   margin: 0 4px;
-  background: var(--ant-color-border);
+  /* 分隔线两端淡出：不画一条贯穿的硬线 */
+  background: linear-gradient(180deg, transparent, var(--ws-line), transparent);
 }
 
 .dock__seg:empty,
@@ -486,9 +608,10 @@ html[data-theme='dark'] .ant-card {
   align-items: center;
   gap: 2px;
   padding: 3px;
-  border: 1px solid var(--ant-color-border);
+  border: 0;
   border-radius: 999px;
-  background: color-mix(in srgb, var(--ant-color-bg-container) 84%, transparent);
+  background: var(--ws-chip);
+  box-shadow: inset 0 1px 0 var(--ws-chip-sheen);
 }
 
 .page-switcher__item {
@@ -510,13 +633,15 @@ html[data-theme='dark'] .ant-card {
 }
 
 .page-switcher__item:hover {
-  background: var(--ant-color-fill-quaternary);
+  background: var(--ws-chip-hover);
   color: var(--ant-color-text);
 }
 
 .page-switcher__item.is-active {
-  background: var(--ant-color-primary-bg);
-  color: var(--ant-color-primary-text);
+  /* 选中是「一块实心」，不是一圈颜色边框 */
+  background: var(--ws-accent-fill);
+  color: var(--ws-accent-ink);
+  box-shadow: inset 0 1px 0 var(--ws-accent-sheen);
 }
 
 .page-switcher__current {
@@ -584,28 +709,31 @@ html[data-theme='dark'] .ant-card {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 34px;
-  height: 34px;
+  width: 38px;
+  height: 38px;
   padding: 0;
   border: 0;
-  border-radius: 999px;
+  border-radius: var(--ws-radius);
   background: transparent;
   color: var(--ant-color-text-secondary);
   font-size: 15px;
   cursor: pointer;
   transition:
     background var(--ws-motion-fast) var(--ws-ease),
-    color var(--ws-motion-fast) var(--ws-ease);
+    color var(--ws-motion-fast) var(--ws-ease),
+    box-shadow var(--ws-motion-fast) var(--ws-ease);
 }
 
 .dock__action:hover:not(:disabled) {
-  background: var(--ant-color-fill-quaternary);
+  background: var(--ws-chip-hover);
   color: var(--ant-color-text);
+  box-shadow: inset 0 1px 0 var(--ws-chip-sheen);
 }
 
 .dock__action.is-active {
-  background: var(--ant-color-primary-bg);
+  background: var(--ws-dock-key);
   color: var(--ant-color-primary-text);
+  box-shadow: inset 0 1px 0 var(--ws-chip-sheen);
 }
 
 .dock__action:disabled {
@@ -644,24 +772,22 @@ html[data-theme='dark'] .ant-card {
   min-width: 0;
   max-width: 220px;
   padding: 0 2px 0 var(--ws-space-2);
-  border: 1px solid var(--ant-color-border);
+  border: 0;
   border-radius: 999px;
-  background: var(--ant-color-fill-quaternary);
+  background: var(--ws-chip);
+  box-shadow: inset 0 1px 0 var(--ws-chip-sheen);
 }
 
 .run-pill.is-active {
-  border-color: var(--ant-color-primary-border);
-  background: var(--ant-color-primary-bg);
+  background: var(--ws-accent-soft);
 }
 
 /* 完成待查看：常驻并以颜色区分结果，等待用户点击或关闭 */
 .run-pill.is-completed {
-  border-color: var(--ant-color-success-border);
   background: var(--ant-color-success-bg);
 }
 
 .run-pill.is-failed {
-  border-color: var(--ant-color-error-border);
   background: var(--ant-color-error-bg);
 }
 
@@ -670,22 +796,18 @@ html[data-theme='dark'] .ant-card {
   max-width: 340px;
   height: 36px;
   padding-left: 12px;
-  border-color: transparent;
-  background: color-mix(in srgb, var(--ant-color-bg-container) 72%, transparent);
+  background: var(--ws-chip);
 }
 
 .dock .run-pill.is-active {
-  border-color: var(--ant-color-primary-border);
-  background: var(--ant-color-primary-bg);
+  background: var(--ws-accent-soft);
 }
 
 .dock .run-pill.is-completed {
-  border-color: var(--ant-color-success-border);
   background: var(--ant-color-success-bg);
 }
 
 .dock .run-pill.is-failed {
-  border-color: var(--ant-color-error-border);
   background: var(--ant-color-error-bg);
 }
 
@@ -700,7 +822,6 @@ html[data-theme='dark'] .ant-card {
 }
 
 .run-pill.is-cancelled {
-  border-color: var(--ant-color-border);
   background: var(--ant-color-fill-tertiary);
 }
 
@@ -2472,9 +2593,10 @@ html[data-theme='dark'] .ant-card {
   width: 100%;
   min-width: 0;
   padding: 6px 12px;
-  border: 1px solid transparent;
+  border: 0;
   border-radius: 999px;
-  background: var(--ant-color-fill-quaternary);
+  background: var(--ws-chip);
+  box-shadow: inset 0 1px 0 var(--ws-chip-sheen);
   color: var(--ant-color-text-secondary);
   font-family: inherit;
   font-size: var(--ws-font-secondary);
@@ -2483,18 +2605,18 @@ html[data-theme='dark'] .ant-card {
   cursor: pointer;
   transition:
     background var(--ws-motion) var(--ws-ease),
-    border-color var(--ws-motion) var(--ws-ease),
+    box-shadow var(--ws-motion) var(--ws-ease),
     color var(--ws-motion) var(--ws-ease);
 }
 
 .kb-category:hover {
-  background: var(--ant-color-fill-tertiary);
+  background: var(--ws-chip-hover);
   color: var(--ant-color-text);
 }
 
 /* 键盘可达性兜底：组件自己定义的焦点环优先级更高，这里只统一默认形态 */
 :where(button, a[href], input, textarea, select, [role='button']):focus-visible {
-  outline: 2px solid var(--ant-color-primary-border, rgba(15, 118, 110, 0.5));
+  outline: 2px solid var(--ant-color-primary-border, var(--ws-accent-border));
   outline-offset: 2px;
 }
 
@@ -2505,10 +2627,9 @@ html[data-theme='dark'] .ant-card {
 }
 
 .kb-category.is-active {
-  border-color: var(--ant-color-primary-border);
-  background: var(--ant-color-primary-bg);
-  /* 不用 --ant-color-primary 作正文色：深色主题下它与 primary-bg 对比不足 */
-  color: var(--ant-color-text);
+  background: var(--ws-accent-fill);
+  color: var(--ws-accent-ink);
+  box-shadow: inset 0 1px 0 var(--ws-accent-sheen);
   font-weight: 500;
 }
 
@@ -2563,8 +2684,8 @@ html[data-theme='dark'] .ant-card {
 }
 
 .kb-category.is-active .kb-category__count {
-  background: var(--ant-color-primary);
-  color: var(--ant-color-text-light-solid);
+  background: color-mix(in srgb, white 18%, transparent);
+  color: var(--ws-accent-ink);
 }
 
 .kb-category__divider {
@@ -2702,9 +2823,10 @@ html[data-theme='dark'] .ant-card {
   flex: 0 0 auto;
   max-width: 240px;
   padding: 5px 12px;
-  border: 1px solid var(--ant-color-border-secondary);
+  border: 0;
   border-radius: 999px;
-  background: var(--ant-color-bg-container);
+  background: var(--ws-chip);
+  box-shadow: inset 0 1px 0 var(--ws-chip-sheen);
   color: var(--ant-color-text-secondary);
   font-family: inherit;
   font-size: var(--ws-font-caption);
@@ -2713,20 +2835,20 @@ html[data-theme='dark'] .ant-card {
   text-overflow: ellipsis;
   cursor: pointer;
   transition:
-    border-color var(--ws-motion-fast) var(--ws-ease),
     background var(--ws-motion-fast) var(--ws-ease),
+    box-shadow var(--ws-motion-fast) var(--ws-ease),
     color var(--ws-motion-fast) var(--ws-ease);
 }
 
 .share-focus-chip:hover {
-  border-color: var(--ant-color-primary-border);
+  background: var(--ws-chip-hover);
   color: var(--ant-color-text);
 }
 
 .share-focus-chip.is-active {
-  border-color: var(--ant-color-primary-border);
-  background: var(--ant-color-primary-bg);
-  color: var(--ant-color-primary-text);
+  background: var(--ws-accent-fill);
+  color: var(--ws-accent-ink);
+  box-shadow: inset 0 1px 0 var(--ws-accent-sheen);
   font-weight: 600;
 }
 
@@ -2769,7 +2891,7 @@ html[data-theme='dark'] .ant-card {
 .share-graph__legend-item i.is-dashed {
   height: 0;
   background: none;
-  border-top: 2px dashed #fa8c16;
+  border-top: 2px dashed var(--ant-color-warning);
 }
 
 /* 权限说明卡片：四档能力一行一条，窄屏自动换行 */
@@ -3153,13 +3275,13 @@ html[data-theme='dark'] .ant-card {
   align-items: center;
   justify-content: center;
   padding: 24px;
-  background: var(--ant-color-bg-layout, #f5f5f5);
+  background: var(--ant-color-bg-layout, var(--ws-bg));
 }
 
 .login-card {
   width: 100%;
   max-width: 420px;
-  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.08);
+  box-shadow: var(--ws-shadow-raised);
 }
 
 .login-brand {
@@ -3563,12 +3685,15 @@ html[data-theme='dark'] .ant-card {
 .ant-modal .ant-modal-content {
   padding: 0;
   overflow: hidden;
-  border: 1px solid var(--ant-color-border);
+  border: 0;
   border-radius: var(--ws-radius-lg);
-  background: color-mix(in srgb, var(--ant-color-bg-elevated) 88%, transparent);
+  background: color-mix(in srgb, var(--ws-surface-popover) 88%, transparent);
   -webkit-backdrop-filter: blur(20px) saturate(150%);
   backdrop-filter: blur(20px) saturate(150%);
-  box-shadow: 0 18px 48px -18px rgba(0, 0, 0, 0.5);
+  box-shadow:
+    var(--ws-shadow-popover),
+    inset 0 1px 0 var(--ws-sheen),
+    inset 0 0 0 1px var(--ws-edge);
 }
 
 .ant-modal .ant-modal-header {
@@ -3601,9 +3726,10 @@ html[data-theme='dark'] .ant-card {
 }
 
 .ant-drawer .ant-drawer-content {
-  background: color-mix(in srgb, var(--ant-color-bg-elevated) 90%, transparent);
+  background: color-mix(in srgb, var(--ws-surface-popover) 90%, transparent);
   -webkit-backdrop-filter: blur(20px) saturate(150%);
   backdrop-filter: blur(20px) saturate(150%);
+  box-shadow: inset 1px 0 0 var(--ws-edge);
 }
 
 .ant-drawer .ant-drawer-header {
@@ -3615,15 +3741,15 @@ html[data-theme='dark'] .ant-card {
   position: relative;
   background: linear-gradient(
     150deg,
-    color-mix(in srgb, var(--ant-color-bg-elevated) 82%, transparent),
-    color-mix(in srgb, var(--ant-color-bg-elevated) 58%, transparent)
+    color-mix(in srgb, var(--ws-surface-popover) 82%, transparent),
+    color-mix(in srgb, var(--ws-surface-popover) 58%, transparent)
   );
   -webkit-backdrop-filter: blur(26px) saturate(170%);
   backdrop-filter: blur(26px) saturate(170%);
-  border-color: color-mix(in srgb, var(--ant-color-border) 72%, transparent);
+  border-color: var(--ws-edge);
   box-shadow:
-    0 26px 70px -26px rgba(0, 0, 0, 0.58),
-    inset 0 1px 0 var(--ws-panel-edge);
+    var(--ws-shadow-popover),
+    inset 0 1px 0 var(--ws-sheen);
 }
 
 /* 左上柔光 + 右下品牌光斑：玻璃的「厚度」来自受光，而不是加深底色 */
@@ -3634,7 +3760,7 @@ html[data-theme='dark'] .ant-card {
   z-index: 0;
   pointer-events: none;
   background:
-    radial-gradient(120% 90% at 12% 0%, rgba(255, 255, 255, 0.12), transparent 62%),
+    radial-gradient(120% 90% at 12% 0%, var(--ws-sheen), transparent 62%),
     radial-gradient(90% 70% at 92% 100%, var(--ws-glow-2), transparent 70%);
 }
 
@@ -3651,7 +3777,7 @@ html[data-theme='dark'] .ant-card {
 
 /* 遮罩也做轻模糊：透过弹窗能看到页面轮廓，玻璃材质才成立 */
 .shortcut-help-modal-root .ant-modal-mask {
-  background: color-mix(in srgb, #000 34%, transparent);
+  background: var(--ws-scrim);
   -webkit-backdrop-filter: blur(7px);
   backdrop-filter: blur(7px);
 }
@@ -3695,10 +3821,13 @@ html[data-theme='dark'] .ant-card {
   gap: var(--ws-space-3);
   margin-bottom: var(--ws-space-4);
   padding: 5px;
-  border: 1px solid var(--ant-color-border);
-  border-radius: var(--ws-radius-lg);
-  background: color-mix(in srgb, var(--ant-color-bg-container) 84%, transparent);
-  box-shadow: inset 0 1px 0 var(--ws-panel-edge);
+  /* 托盘承担边界：顶部受光 + 一圈 rim，不画整条硬边 */
+  border: 0;
+  border-radius: 14px;
+  background: var(--ws-surface-card);
+  box-shadow:
+    inset 0 1px 0 var(--ws-sheen),
+    inset 0 0 0 1px var(--ws-edge);
 }
 
 /* 嵌进内容区顶部：标签栏自身就是分区控件，无需额外容器样式 */
@@ -3731,10 +3860,11 @@ html[data-theme='dark'] .ant-card {
   height: 34px;
   padding: 0 12px;
   line-height: 1;
-  /* 未选中态也给一圈淡框，明确「这是可点的按钮」，不要只剩文字 */
-  border: 1px solid var(--ant-color-border-secondary);
+  /* 未选中态用「体 + 顶部 1px 受光」明确可点，不画一圈颜色边框 */
+  border: 0;
   border-radius: var(--ws-radius);
-  background: color-mix(in srgb, var(--ant-color-bg-container) 60%, transparent);
+  background: var(--ws-chip);
+  box-shadow: inset 0 1px 0 var(--ws-chip-sheen);
   color: var(--ant-color-text-secondary);
   font-family: inherit;
   font-size: var(--ws-font-secondary);
@@ -3742,20 +3872,20 @@ html[data-theme='dark'] .ant-card {
   cursor: pointer;
   transition:
     background var(--ws-motion-fast) var(--ws-ease),
-    border-color var(--ws-motion-fast) var(--ws-ease),
+    box-shadow var(--ws-motion-fast) var(--ws-ease),
     color var(--ws-motion-fast) var(--ws-ease);
 }
 
 .tabbar__item:hover {
-  border-color: var(--ant-color-primary-border);
-  background: var(--ant-color-fill-quaternary);
+  background: var(--ws-chip-hover);
   color: var(--ant-color-text);
 }
 
 .tabbar__item.is-active {
-  border-color: var(--ant-color-primary-border);
-  background: var(--ant-color-primary-bg);
-  color: var(--ant-color-primary-text);
+  /* 选中是一块实心：渐变青底 + 米白字 */
+  background: var(--ws-accent-fill);
+  color: var(--ws-accent-ink);
+  box-shadow: inset 0 1px 0 var(--ws-accent-sheen);
   font-weight: 600;
 }
 
@@ -3781,16 +3911,17 @@ html[data-theme='dark'] .ant-card {
   align-items: center;
   gap: 6px;
   padding: 5px 10px;
-  border: 1px solid var(--ant-color-border);
+  border: 0;
   border-radius: 999px;
-  background: transparent;
+  background: var(--ws-chip);
+  box-shadow: inset 0 1px 0 var(--ws-chip-sheen);
   color: var(--ant-color-text-secondary);
   font-size: var(--ws-font-caption);
   white-space: nowrap;
   cursor: pointer;
   transition:
     background var(--ws-motion-fast) var(--ws-ease),
-    border-color var(--ws-motion-fast) var(--ws-ease);
+    box-shadow var(--ws-motion-fast) var(--ws-ease);
 }
 
 .tabbar__stat > b {
@@ -3799,12 +3930,10 @@ html[data-theme='dark'] .ant-card {
 }
 
 .tabbar__stat:hover {
-  border-color: var(--ant-color-border);
-  background: var(--ant-color-fill-quaternary);
+  background: var(--ws-chip-hover);
 }
 
 .tabbar__stat.is-warning {
-  border-color: var(--ant-color-warning-border);
   background: var(--ant-color-warning-bg);
   color: var(--ant-color-warning-text);
 }
@@ -3815,13 +3944,13 @@ html[data-theme='dark'] .ant-card {
 
 /* 可点击的筛选胶囊选中态（预设范围 / 技能筛选等） */
 .tabbar__stat.is-active {
-  border-color: var(--ant-color-primary-border);
-  background: var(--ant-color-primary-bg);
-  color: var(--ant-color-primary-text);
+  background: var(--ws-accent-fill);
+  color: var(--ws-accent-ink);
+  box-shadow: inset 0 1px 0 var(--ws-accent-sheen);
 }
 
 .tabbar__stat.is-active > b {
-  color: var(--ant-color-primary-text);
+  color: var(--ws-accent-ink);
 }
 
 @media (max-width: 1200px) {

@@ -1,6 +1,7 @@
 import { Button, Empty, Popover, Space, Spin, Tooltip } from 'antd'
 import { useMemo, useState } from 'react'
 
+import { CAPABILITY } from '../theme/config'
 import type { DocumentCaps, GraphEdge, GraphNode, ShareGraphData } from '../types/api'
 
 /**
@@ -28,14 +29,9 @@ function nodeHeight(node: GraphNode): number {
   return node.type === 'group' || node.type === 'team' ? GROUP_H : PLAIN_H
 }
 
-const CAP_COLORS: Record<string, string> = {
-  search: '#d48806',
-  list: '#1677ff',
-  read: '#389e0d',
-  write: '#722ed1',
-  // 待审批用橙色：在浅/深主题下都比灰色醒目，一眼区分「还没生效」
-  pending: '#fa8c16',
-}
+// 颜色来自色板（theme/config.ts），组件只引用，不写裸值。
+// 待审批用橙色：在浅/深主题下都比灰色醒目，一眼区分「还没生效」。
+const CAP_COLORS = CAPABILITY
 
 function capKey(caps?: DocumentCaps | null): keyof typeof CAP_COLORS {
   if (!caps) return 'search'
@@ -329,7 +325,8 @@ export default function ShareGraph({
     )
     incident.forEach(addEdge)
 
-    const outerColumn = hoveredColumn === 'subject' ? 'kb' : hoveredColumn === 'kb' ? 'subject' : null
+    const outerColumn =
+      hoveredColumn === 'subject' ? 'kb' : hoveredColumn === 'kb' ? 'subject' : null
     if (outerColumn) {
       const groupIds = new Set<string>()
       for (const edge of incident) {
@@ -411,9 +408,7 @@ export default function ShareGraph({
           // 待审批边常驻加粗（C）；被聚焦时再粗一档
           const isPendingEdge = !isMember && item.dashed
           const edgeWidth =
-            (isMember ? 1.2 : 1.6) +
-            (isPendingEdge ? 0.6 : 0) +
-            (highlighted ? 0.9 : 0)
+            (isMember ? 1.2 : 1.6) + (isPendingEdge ? 0.6 : 0) + (highlighted ? 0.9 : 0)
           const edgeNode = (
             <g key={item.edge.id}>
               {isMember ? (
@@ -591,9 +586,7 @@ export default function ShareGraph({
                 stroke={
                   nodeEmphasized || node.is_me ? 'var(--ant-color-primary-text)' : style.stroke
                 }
-                strokeWidth={
-                  isSelected ? 2.5 : isHovered || isRelated ? 2 : node.is_me ? 1.5 : 1
-                }
+                strokeWidth={isSelected ? 2.5 : isHovered || isRelated ? 2 : node.is_me ? 1.5 : 1}
               />
               <text
                 x={16}
@@ -602,7 +595,9 @@ export default function ShareGraph({
                 fill="var(--ant-color-text)"
                 fontWeight={500}
               >
-                {node.label.length > labelMax ? `${node.label.slice(0, labelMax - 1)}…` : node.label}
+                {node.label.length > labelMax
+                  ? `${node.label.slice(0, labelMax - 1)}…`
+                  : node.label}
               </text>
               {hasTeamBadge ? (
                 <>

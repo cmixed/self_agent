@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 
 import { PAGE_SWITCHER_STORAGE_KEY, THEME_STORAGE_KEY } from './config'
 import type { ResolvedTheme, ThemeMode } from './config'
+import { applyThemeCssVars } from './cssVars'
 
 function readStored(key: string, fallback: string): string {
   try {
@@ -62,6 +63,7 @@ export function useUiPreferences() {
   useEffect(() => {
     writeStored(THEME_STORAGE_KEY, mode)
     document.documentElement.dataset.theme = resolvedMode
+    applyThemeCssVars(resolvedMode)
   }, [mode, resolvedMode])
 
   useEffect(() => {
