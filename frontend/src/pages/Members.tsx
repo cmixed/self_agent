@@ -66,13 +66,7 @@ import {
   updateMember,
 } from '../services/auth'
 import type { ApiKey, Member } from '../services/auth'
-import type {
-  GraphNode,
-  GroupItem,
-  GroupMember,
-  ShareGraphData,
-  ShareItem,
-} from '../types/api'
+import type { GraphNode, GroupItem, GroupMember, ShareGraphData, ShareItem } from '../types/api'
 
 const { Text, Paragraph } = Typography
 
@@ -1096,9 +1090,7 @@ export default function TeamPage() {
     }
     if (node.type === 'user') {
       const userId = node.id.replace(/^user:/, '')
-      return shares.filter(
-        (share) => share.subject_type === 'user' && share.subject_id === userId,
-      )
+      return shares.filter((share) => share.subject_type === 'user' && share.subject_id === userId)
     }
     if (node.type === 'group') {
       const groupId = node.id.replace(/^group:/, '')

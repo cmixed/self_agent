@@ -7,6 +7,8 @@
     "dev": "vp dev",
     "build": "tsc --noEmit && vp build",
     "preview": "vp preview",
+    "check": "vp check",
+    "check:fix": "vp check --fix",
     "test": "vp test run",
     "test:watch": "vp test watch",
     "typecheck": "tsc --noEmit"

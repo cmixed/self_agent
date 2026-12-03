@@ -33,11 +33,7 @@ export default function PageTabs({ label, items, activeKey, onChange, extra }: P
     <div className="tabbar" role="tablist" aria-label={label}>
       {/* 数字键 1-9 对应从左到右的标签；页面卸载后自动注销，不影响其他页面 */}
       {items.slice(0, 9).map((item, index) => (
-        <TabShortcut
-          key={item.key}
-          index={index}
-          onTrigger={() => onChange(item.key)}
-        />
+        <TabShortcut key={item.key} index={index} onTrigger={() => onChange(item.key)} />
       ))}
       <div className="tabbar__tabs">
         {items.map((item, index) => (
