@@ -47,6 +47,7 @@ import AgentProgress from '../components/AgentProgress'
 import type { MacroStage } from '../components/AgentProgress'
 import EmptyState from '../components/EmptyState'
 import MarkdownReader from '../components/MarkdownReader'
+import { usePageActivated, usePageActive } from '../components/PageActivity'
 import PageContainer from '../components/PageContainer'
 import PresetDetailModal from '../components/PresetDetailModal'
 import ScopePicker from '../components/ScopePicker'
@@ -56,6 +57,7 @@ import SourceList from '../components/SourceList'
 import StatStrip from '../components/StatStrip'
 import StatusTag from '../components/StatusTag'
 import { listCategories, listDocuments, listTasks } from '../services/api'
+import { useElapsedSeconds } from '../hooks/useElapsedSeconds'
 import { usePresets } from '../hooks/usePresets'
 import { useNav } from '../state/nav'
 import { useTaskRun } from '../state/taskRun'
@@ -171,7 +173,7 @@ export default function TaskPage() {
     error,
     dismissError,
     taskId,
-    elapsed,
+    startedAt,
     duration,
     round,
     log,
@@ -217,10 +219,16 @@ export default function TaskPage() {
     rerun,
   } = useTaskRun()
 
+  // 已用时只在工作台内部计时：Provider 不再每秒重渲染整棵树；
+  // 页面被隐藏时暂停，回来时立即对齐
+  const pageActive = usePageActive()
+  const elapsed = useElapsedSeconds(startedAt, running && pageActive)
+
   const { presets, loaded: presetsLoaded } = usePresets()
   const resultRef = useRef<HTMLDivElement | null>(null)
   const [documents, setDocuments] = useState<DocumentInfo[] | null>(null)
   const [recentTasks, setRecentTasks] = useState<TaskSummary[]>([])
+  const [recentLoaded, setRecentLoaded] = useState(false)
   const [categories, setCategories] = useState<CategoryInfo[]>([])
   const [scope, setScope] = useState<TaskScope>({ category_ids: [], document_ids: [] })
   const [retrievalMode, setRetrievalMode] = useState<RetrievalMode>('all')
@@ -230,6 +238,15 @@ export default function TaskPage() {
   const [detailPreset, setDetailPreset] = useState<PresetInfo | null>(null)
   const [emailOpen, setEmailOpen] = useState(false)
   const [outputTab, setOutputTab] = useState('plan')
+  const [envVersion, setEnvVersion] = useState(0)
+  // 页面常驻后重新回到工作台：静默补一次资料 / 类别 / 最近任务，不显示骨架；
+  // 若已有结果，顺便回到结果位置（以前靠重新挂载触发，现在需要显式补上）
+  usePageActivated(() => {
+    setEnvVersion((version) => version + 1)
+    if (finalAnswer !== null) {
+      resultRef.current?.scrollIntoView({ behavior: 'auto', block: 'start' })
+    }
+  })
   // 「上次任务」固定占预设区第一个槽位，因此可见预设少一条
   // 接口已按 output_mode 过滤；这里再按同一字段兜底，避免模式切换瞬间出现另一模式的旧数据
   const modeRecentTasks = useMemo(
@@ -271,7 +288,7 @@ export default function TaskPage() {
     return () => {
       cancelled = true
     }
-  }, [hasStarted])
+  }, [envVersion, hasStarted])
 
   // 「记住执行选项」已开启时：资料列表就绪后恢复一次（含失效 id 清理）
   useEffect(() => {
@@ -316,10 +333,13 @@ export default function TaskPage() {
       .catch(() => {
         // 读取失败保持上一次结果
       })
+      .finally(() => {
+        if (!cancelled) setRecentLoaded(true)
+      })
     return () => {
       cancelled = true
     }
-  }, [hasStarted, outputMode, tasksVersion])
+  }, [envVersion, hasStarted, outputMode, tasksVersion])
 
   // 结果出现后定位（含从其它页面切回来的情况）
   useEffect(() => {
@@ -1082,9 +1102,9 @@ export default function TaskPage() {
           }
         />
 
-        {!presetsLoaded ? (
+        {!presetsLoaded || !recentLoaded ? (
           <div className="ws-presets" aria-hidden="true">
-            {[0, 1, 2].map((index) => (
+            {Array.from({ length: WORKSPACE_PRESET_LIMIT }, (_, index) => (
               <Card key={index} size="small" className="ws-preset ws-preset--skeleton">
                 <Skeleton active title={false} paragraph={{ rows: 2 }} />
               </Card>
@@ -1269,6 +1289,7 @@ export default function TaskPage() {
         <div className="ws-idle-grid">
           <Card
             size="small"
+            className="ws-idle-card ws-idle-card--docs"
             title="你的资料"
             extra={
               <Button size="small" type="link" onClick={() => navigate('knowledge')}>
@@ -1277,7 +1298,13 @@ export default function TaskPage() {
             }
           >
             {documents === null ? (
-              <Text type="secondary">读取中…</Text>
+              // 用同一块指标条占位：加载完成前后高度一致，不会先显示一行字再撑开
+              <StatStrip
+                items={[
+                  { label: '文档', value: '—' },
+                  { label: '文本块', value: '—' },
+                ]}
+              />
             ) : documents.length === 0 ? (
               <EmptyState compact title="还没有资料" hint="先去知识库上传 PDF / TXT / Markdown" />
             ) : (
@@ -1295,6 +1322,7 @@ export default function TaskPage() {
 
           <Card
             size="small"
+            className="ws-idle-card ws-idle-card--recent"
             title={`最近任务（${outputMode === 'verbatim' ? '原文输出' : '生成内容'}）`}
             extra={
               <Button size="small" type="link" onClick={() => navigate('history')}>
@@ -1302,7 +1330,15 @@ export default function TaskPage() {
               </Button>
             }
           >
-            {modeRecentTasks.length === 0 ? (
+            {!recentLoaded ? (
+              <ul className="ws-recent" aria-hidden="true">
+                {[0, 1, 2, 3].map((index) => (
+                  <li key={index}>
+                    <span className="ws-recent__ghost" />
+                  </li>
+                ))}
+              </ul>
+            ) : modeRecentTasks.length === 0 ? (
               <EmptyState compact title="还没有任务记录" />
             ) : (
               <ul className="ws-recent">

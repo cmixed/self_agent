@@ -170,7 +170,8 @@ export interface TaskRunValue {
   error: string | null
   dismissError: () => void
   taskId: string | null
-  elapsed: number
+  /** 本次观察任务的开始时间（毫秒）；「已用时」由读取它的组件自己计时 */
+  startedAt: number | null
   duration: number | null
   round: number
   log: LogEntry[]
@@ -286,7 +287,7 @@ export function TaskRunProvider({ children }: { children: ReactNode }) {
   const [memoryUpdates, setMemoryUpdates] = useState<MemoryUpdates | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [copied, setCopied] = useState(false)
-  const [elapsed, setElapsed] = useState(0)
+  const [startedAt, setStartedAt] = useState<number | null>(null)
   const [duration, setDuration] = useState<number | null>(null)
   const [activeTab, setActiveTab] = useState('content')
 
@@ -311,18 +312,6 @@ export function TaskRunProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     pageRef.current = page
   }, [page])
-
-  useEffect(() => {
-    if (!running) return
-    const timer = window.setInterval(() => {
-      // 标签页在后台时不需要刷新「已用时」：省掉每秒一次的全量重渲染
-      if (document.visibilityState === 'hidden') return
-      if (startedAtRef.current !== null) {
-        setElapsed(Math.floor((Date.now() - startedAtRef.current) / 1000))
-      }
-    }, 1000)
-    return () => window.clearInterval(timer)
-  }, [running])
 
   // --- 任务列表（顶栏胶囊 / 页面刷新联动） ---
 
@@ -847,7 +836,7 @@ export function TaskRunProvider({ children }: { children: ReactNode }) {
     setMemoryUpdates(null)
     setCopied(false)
     setError(null)
-    setElapsed(0)
+    setStartedAt(null)
     setDuration(null)
     setAborted(false)
     setActiveTab('content')
@@ -888,7 +877,7 @@ export function TaskRunProvider({ children }: { children: ReactNode }) {
       const start = task.created_at ? Date.parse(task.created_at) : Number.NaN
       startedAtRef.current = Number.isNaN(start) ? Date.now() : start
       finishedAtRef.current = task.finished_at ?? null
-      setElapsed(Math.max(0, Math.floor((Date.now() - startedAtRef.current) / 1000)))
+      setStartedAt(startedAtRef.current)
       setRunning(true)
 
       try {
@@ -929,6 +918,7 @@ export function TaskRunProvider({ children }: { children: ReactNode }) {
       hasStartedRef.current = true
       startedAtRef.current = Date.now()
       finishedAtRef.current = null
+      setStartedAt(startedAtRef.current)
       setRunning(true)
 
       try {
@@ -1156,7 +1146,7 @@ export function TaskRunProvider({ children }: { children: ReactNode }) {
     error,
     dismissError: () => setError(null),
     taskId,
-    elapsed,
+    startedAt,
     duration,
     round,
     log,

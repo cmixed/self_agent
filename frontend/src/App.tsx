@@ -23,16 +23,27 @@ import {
   Drawer,
   Layout,
   Menu,
-  Spin,
   Tooltip,
 } from 'antd'
 import type { MenuProps } from 'antd'
 import zhCN from 'antd/locale/zh_CN'
 import type { ReactNode } from 'react'
-import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react'
+import {
+  lazy,
+  Suspense,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react'
 
+import AppBootSkeleton from './components/AppBootSkeleton'
 import AppDock from './components/AppDock'
 import ErrorBoundary from './components/ErrorBoundary'
+import { PageActivity } from './components/PageActivity'
+import PageSkeleton from './components/PageSkeleton'
 import PageSwitcher from './components/PageSwitcher'
 import { PageSearchBar, PageSearchProvider, usePageSearch } from './components/PageSearch'
 import QuickSearch from './components/QuickSearch'
@@ -68,13 +79,23 @@ const DocumentView = lazy(() => import('./components/DocumentView'))
 const SkillView = lazy(() => import('./components/SkillView'))
 const TaskDetailView = lazy(() => import('./components/TaskDetailView'))
 
-/** 懒加载占位：与应用壳同色，避免切页时闪白。 */
-function PageFallback() {
-  return (
-    <div className="app-loading">
-      <Spin />
-    </div>
-  )
+/** 侧栏 / 板块切换悬停时预热目标页 chunk：点击时通常已就绪，不再先闪骨架。 */
+const PAGE_IMPORTS: Record<PageKey, () => Promise<unknown>> = {
+  workspace: () => import('./pages/Task'),
+  knowledge: () => import('./pages/KnowledgeBase'),
+  presets: () => import('./pages/Presets'),
+  history: () => import('./pages/History'),
+  skills: () => import('./pages/Skills'),
+  memory: () => import('./pages/Memory'),
+  team: () => import('./pages/Members'),
+  providers: () => import('./pages/Providers'),
+  settings: () => import('./pages/Settings'),
+}
+
+function prefetchPage(key: PageKey): void {
+  void PAGE_IMPORTS[key]().catch(() => {
+    // 预取失败不影响正常导航：点击时 lazy 会再试一次
+  })
 }
 
 const { Content, Sider } = Layout
@@ -159,8 +180,13 @@ const PAGE_META: PageMeta[] = [
 export default function App() {
   const { mode, resolvedMode, setMode, toggleMode, showPageSwitcher, setShowPageSwitcher } =
     useUiPreferences()
-  // null = 正在校验登录态；false = 未登录（显示登录页）
-  const [authed, setAuthed] = useState<boolean | null>(null)
+  // false = 未登录；null = 有待校验的令牌但没有缓存用户。
+  // 有令牌 + 缓存用户时先按已登录渲染，`fetchMe` 在后台校验：避免每次刷新都先
+  // 闪一层全屏转圈、再整块换成应用壳。
+  const [authed, setAuthed] = useState<boolean | null>(() => {
+    if (!getToken()) return false
+    return getCachedUser() ? true : null
+  })
 
   useEffect(() => {
     let alive = true
@@ -195,11 +221,9 @@ export default function App() {
     <ConfigProvider locale={zhCN} theme={buildThemeConfig(resolvedMode)}>
       <AntApp>
         {authed === null ? (
-          <div className="app-loading">
-            <Spin />
-          </div>
+          <AppBootSkeleton />
         ) : authed === false ? (
-          <Suspense fallback={<PageFallback />}>
+          <Suspense fallback={<PageSkeleton />}>
             <LoginPage onSuccess={() => setAuthed(true)} />
           </Suspense>
         ) : (
@@ -251,7 +275,38 @@ function AppShell({
   const { page, navigate } = useNav()
   const [collapsed, setCollapsed] = useState(false)
   const [drawerOpen, setDrawerOpen] = useState(false)
+  // 访问过的页面保持挂载：切走只隐藏，回来时列表、筛选、滚动位置都还在，
+  // 不再重新请求一次并经历「骨架 → 内容」的跳动。最多 9 个页面，内存可控。
+  const [visited, setVisited] = useState<PageKey[]>(() => [page])
   const narrow = useIsNarrow()
+
+  useEffect(() => {
+    setVisited((prev) => (prev.includes(page) ? prev : [...prev, page]))
+  }, [page])
+
+  // 首次进入某页时，visited 要到 effect 之后才更新；这里先把当前页并入渲染集合，
+  // 否则切页的第一帧会出现「全部隐藏」的空白。
+  const renderedPages = useMemo(
+    () => (visited.includes(page) ? visited : [...visited, page]),
+    [page, visited],
+  )
+
+  // 内容区是唯一的滚动容器；页面常驻后切页要恢复各自的位置，
+  // 否则从长页面切到短页面会「继承」上一页的 scrollTop，看起来像内容错位。
+  const contentRef = useRef<HTMLElement | null>(null)
+  const pageScrollRef = useRef<Partial<Record<PageKey, number>>>({})
+  const prevPageRef = useRef(page)
+
+  useLayoutEffect(() => {
+    const container = contentRef.current
+    if (!container) return
+    const previous = prevPageRef.current
+    if (previous !== page) {
+      pageScrollRef.current[previous] = container.scrollTop
+      prevPageRef.current = page
+    }
+    container.scrollTop = pageScrollRef.current[page] ?? 0
+  }, [page])
 
   const { health, loaded, reload } = useHealth()
   const { running, runningTasks, finishedTasks } = useTaskRun()
@@ -329,7 +384,12 @@ function AppShell({
       )
     const entry: NonNullable<MenuProps['items']>[number] = {
       key: item.key,
-      label: item.label,
+      label: (
+        // 悬停即预热目标页 chunk，点击时通常已经加载完（见 PAGE_IMPORTS）
+        <span className="app-menu__label" onPointerEnter={() => prefetchPage(item.key)}>
+          {item.label}
+        </span>
+      ),
       icon: withBadge,
     }
     // 配置类页面整组之前加一条分隔线
@@ -373,6 +433,30 @@ function AppShell({
     })
     return () => ids.forEach(unregister)
   }, [visiblePages, handleNav, register, unregister])
+
+  // 页面元素按板块缓存；页面组件本身常驻，切走只切换可见性（见下方 app-layer）。
+  // 元素引用保持稳定后，外壳的其它状态变化（徽标 / 健康状态等）不会带着所有页面重渲染。
+  const pageViews = useMemo<Record<PageKey, ReactNode>>(
+    () => ({
+      workspace: <TaskPage />,
+      knowledge: <KnowledgeBasePage />,
+      presets: <PresetsPage />,
+      history: <HistoryPage />,
+      skills: <SkillsPage />,
+      memory: <MemoryPage />,
+      team: <TeamPage />,
+      providers: <ProvidersPage />,
+      settings: (
+        <SettingsPage
+          mode={mode}
+          setMode={setMode}
+          showPageSwitcher={showPageSwitcher}
+          setShowPageSwitcher={setShowPageSwitcher}
+        />
+      ),
+    }),
+    [mode, setMode, setShowPageSwitcher, showPageSwitcher],
+  )
 
   const nav = (
     <>
@@ -511,36 +595,26 @@ function AppShell({
           </div>
         </div>
 
-        <Content className="app-content">
+        <Content className="app-content" ref={contentRef}>
           <ErrorBoundary>
-            {/* 页面常驻挂载；叠加视图隐藏它，返回时列表与状态不丢 */}
-            <div className={overlays.length === 0 ? 'app-layer' : 'app-layer is-hidden'}>
-              <Suspense fallback={<PageFallback />}>
-                {page === 'workspace' && <TaskPage />}
-                {page === 'knowledge' && <KnowledgeBasePage />}
-                {page === 'skills' && <SkillsPage />}
-                {page === 'presets' && <PresetsPage />}
-                {page === 'providers' && <ProvidersPage />}
-                {page === 'history' && <HistoryPage />}
-                {page === 'memory' && <MemoryPage />}
-                {page === 'team' && <TeamPage />}
-                {page === 'settings' && (
-                  <SettingsPage
-                    mode={mode}
-                    setMode={setMode}
-                    showPageSwitcher={showPageSwitcher}
-                    setShowPageSwitcher={setShowPageSwitcher}
-                  />
-                )}
-              </Suspense>
-            </div>
+            {/* 访问过的页面常驻；当前板块（无叠加视图时）可见，其余只隐藏不卸载 */}
+            {renderedPages.map((key) => {
+              const visible = key === page && overlays.length === 0
+              return (
+                <div key={key} className={visible ? 'app-layer' : 'app-layer is-hidden'}>
+                  <PageActivity active={key === page}>
+                    <Suspense fallback={<PageSkeleton />}>{pageViews[key]}</Suspense>
+                  </PageActivity>
+                </div>
+              )
+            })}
             {/* 叠加视图（任务详情 / 文档阅读），可嵌套返回 */}
             {overlays.map((entry, index) => (
               <div
                 key={entry.id}
                 className={index === overlays.length - 1 ? 'app-layer' : 'app-layer is-hidden'}
               >
-                <Suspense fallback={<PageFallback />}>
+                <Suspense fallback={<PageSkeleton />}>
                   {entry.view.kind === 'document' ? (
                     <DocumentView
                       documentId={entry.view.documentId}

@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test'
 import type { Plan, Source, TaskEvent, TaskSummary, WritingBudget } from '../types/api'
 import { loadAcknowledgedTasks } from '../utils/runningTasks'
 import { DEFAULT_PILL_SETTINGS, readPillSettings, writePillSettings } from '../utils/pillSettings'
+import { useElapsedSeconds } from '../hooks/useElapsedSeconds'
 import { NavProvider, useNav } from './nav'
 import type { PageKey } from './nav'
 import { TaskRunProvider, useTaskRun } from './taskRun'
@@ -455,7 +456,14 @@ describe('TaskRunProvider 刷新恢复与多任务', () => {
       },
     )
 
-    const { result } = renderHook(() => useTaskRun(), { wrapper })
+    const { result } = renderHook(
+      () => {
+        const run = useTaskRun()
+        // 已用时改为由读取方计时（Provider 不再每秒重渲染整棵树）
+        return { ...run, elapsed: useElapsedSeconds(run.startedAt, run.running) }
+      },
+      { wrapper },
+    )
     await flush()
 
     expect(mocks.listTasks).toHaveBeenCalledWith(20)

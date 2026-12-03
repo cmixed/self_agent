@@ -3,6 +3,8 @@ import { Button, Input } from 'antd'
 import type { ReactNode } from 'react'
 import { createContext, useCallback, useContext, useEffect, useState } from 'react'
 
+import { usePageActive } from './PageActivity'
+
 interface PageSearchValue {
   /** 当前页面是否注册了页内搜索 */
   hasSearch: boolean
@@ -103,13 +105,18 @@ export function usePageSearch(): PageSearchValue {
  * 输入框由顶栏的 `PageSearchBar` 统一渲染。
  *
  * `enabled=false` 时自动注销（例如知识库切到关系图 / 没有可搜索文档）。
+ *
+ * 页面改为常驻后，只有**当前活跃页面**才注册：否则隐藏页也会把占位文案写进
+ * 搜索总线。切换页面时 React 先执行旧页 cleanup、再执行新页 effect，
+ * 所以总线的「有搜索」状态会稳定落到新页面上。
  */
 export function usePageSearchRegistration(placeholder: string, enabled = true): void {
   const { register } = usePageSearch()
+  const active = usePageActive()
   useEffect(() => {
-    if (!enabled) return
+    if (!enabled || !active) return
     return register(placeholder)
-  }, [enabled, placeholder, register])
+  }, [active, enabled, placeholder, register])
 }
 
 /**

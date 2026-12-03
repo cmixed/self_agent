@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
 
 import { useShortcut } from '../state/shortcuts'
+import { usePageActive } from './PageActivity'
 
 export interface PageTabItem {
   key: string
@@ -29,12 +30,18 @@ function TabShortcut({ index, onTrigger }: { index: number; onTrigger: () => voi
  * 不再把分区标签放进底部 dock（§17 导航分层）。
  */
 export default function PageTabs({ label, items, activeKey, onChange, extra }: PageTabsProps) {
+  const active = usePageActive()
+
   return (
     <div className="tabbar" role="tablist" aria-label={label}>
-      {/* 数字键 1-9 对应从左到右的标签；页面卸载后自动注销，不影响其他页面 */}
-      {items.slice(0, 9).map((item, index) => (
-        <TabShortcut key={item.key} index={index} onTrigger={() => onChange(item.key)} />
-      ))}
+      {/* 数字键 1-9 对应从左到右的标签；只有当前页面注册，隐藏页面不能抢占 */}
+      {active
+        ? items
+            .slice(0, 9)
+            .map((item, index) => (
+              <TabShortcut key={item.key} index={index} onTrigger={() => onChange(item.key)} />
+            ))
+        : null}
       <div className="tabbar__tabs">
         {items.map((item, index) => (
           <button

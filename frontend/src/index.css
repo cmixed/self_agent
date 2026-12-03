@@ -3020,13 +3020,102 @@ html[data-theme='dark'] body {
   display: none;
 }
 
-/* 懒加载占位：与内容区同底色，只显示一个居中的轻量 spinner */
-.app-loading {
+/* 懒加载占位：与真实页面同构（标题行 + 两张卡），替换时不会整块跳动 */
+.page-skeleton {
   display: flex;
-  align-items: center;
-  justify-content: center;
-  min-height: 40vh;
-  padding: var(--ws-space-7) 0;
+  flex-direction: column;
+  gap: var(--ws-gap);
+  min-height: 60vh;
+  padding-top: var(--ws-space-1);
+}
+
+.page-skeleton__bar {
+  width: min(320px, 60%);
+  height: 18px;
+  border-radius: var(--ws-radius-sm);
+  background: var(--ws-surface-card);
+  box-shadow: inset 0 1px 0 var(--ws-rim);
+}
+
+.page-skeleton__grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  gap: var(--ws-gap);
+}
+
+.page-skeleton__card {
+  min-height: 160px;
+  border-radius: var(--ws-radius-lg);
+  background: var(--ws-surface-card);
+  box-shadow: inset 0 1px 0 var(--ws-rim);
+}
+
+/* 登录态校验：与真实外壳同形（侧栏 + 顶栏 + 内容），避免 spinner → 整块壳 */
+.boot-shell {
+  display: flex;
+  height: 100vh;
+  background: var(--ws-bg);
+}
+
+.boot-shell__sider {
+  flex: 0 0 var(--ws-sidebar-w);
+  background: var(--ws-surface-chrome);
+  box-shadow: inset -1px 0 0 var(--ws-edge);
+}
+
+.boot-shell__main {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.boot-shell__header {
+  height: var(--ws-header-h);
+  background: var(--ws-surface-chrome);
+  box-shadow:
+    inset 0 1px 0 var(--ws-sheen),
+    inset 0 -1px 0 var(--ws-edge);
+}
+
+.boot-shell__content {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--ws-gap);
+  padding: var(--ws-content-pad-y) var(--ws-content-pad-x);
+}
+
+.boot-shell__bar {
+  width: min(320px, 50%);
+  height: 18px;
+  border-radius: var(--ws-radius-sm);
+  background: var(--ws-surface-card);
+  box-shadow: inset 0 1px 0 var(--ws-rim);
+}
+
+.boot-shell__card {
+  height: 180px;
+  border-radius: var(--ws-radius-lg);
+  background: var(--ws-surface-card);
+  box-shadow: inset 0 1px 0 var(--ws-rim);
+}
+
+/* 工作台闲置卡片固定最小高度：加载态、空态、有数据之间切换不改变页面高度 */
+.ws-idle-card--docs .ant-card-body {
+  min-height: 92px;
+}
+
+.ws-idle-card--recent .ant-card-body {
+  min-height: 132px;
+}
+
+.ws-recent__ghost {
+  display: block;
+  width: 62%;
+  height: 20px;
+  border-radius: var(--ws-radius-sm);
+  background: var(--ws-chip);
 }
 
 .view-panel {
@@ -3344,6 +3433,8 @@ html[data-theme='dark'] body {
   display: flex;
   align-items: center;
   gap: var(--ws-space-2);
+  /* 与模型切换器同高：加载态的文字占位不会把侧栏底部整体抬高 */
+  min-height: 32px;
   min-width: 0;
   padding: 2px 4px 2px 2px;
   border: 1px solid var(--ant-color-border);

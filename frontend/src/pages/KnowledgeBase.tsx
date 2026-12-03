@@ -151,7 +151,8 @@ export default function KnowledgeBasePage() {
   const [members, setMembers] = useState<Member[]>([])
   const [graph, setGraph] = useState<ShareGraphData | null>(null)
   const [viewMode, setViewMode] = useState<'files' | 'graph'>('files')
-  const [loading, setLoading] = useState(false)
+  // 首帧就进入加载态：避免先闪「还没有文档」的空态
+  const [loading, setLoading] = useState(true)
   const [uploadingCount, setUploadingCount] = useState(0)
   const [uploadProgress, setUploadProgress] = useState<{ name: string; percent: number } | null>(
     null,
@@ -190,6 +191,9 @@ export default function KnowledgeBasePage() {
   const canWrite = Boolean(activeKb?.my_caps.write)
   const canList = Boolean(activeKb?.my_caps.list)
   const canSearch = viewMode === 'files' && canList && documents.length > 0
+  // 当前库的详情是否已对齐：切换知识库时 detail 还是上一个库的，
+  // 这段时间不能再显示「还没有文档」，否则会先闪一次空态。
+  const detailReady = activeKbId === '' || (detail !== null && detail.kb_id === activeKbId)
   usePageSearchRegistration('按文件名或标题搜索', canSearch)
 
   const loadAll = useCallback(async () => {
@@ -980,7 +984,7 @@ export default function KnowledgeBasePage() {
                       </div>
                     ) : null}
 
-                    {canList && documents.length === 0 && !loading ? (
+                    {canList && documents.length === 0 && !loading && detailReady ? (
                       <EmptyState
                         title="这个知识库还没有文档"
                         hint={
@@ -1016,7 +1020,7 @@ export default function KnowledgeBasePage() {
                       <Table<DocumentInfo>
                         rowKey="document_id"
                         dataSource={filteredDocuments}
-                        loading={loading}
+                        loading={loading || !detailReady}
                         rowSelection={rowSelection}
                         /* 不用 x:max-content：文件名会把表撑出横向滚动条，
                            让「操作」列跑到视野外；这里让文件名换行即可。 */

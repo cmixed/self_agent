@@ -24,7 +24,8 @@ const PAGE_MAX_WIDTH = 1200
 export default function HistoryPage() {
   const { openTask } = useViewStack()
   const [tasks, setTasks] = useState<TaskSummary[]>([])
-  const [loading, setLoading] = useState(false)
+  // 首帧就进入加载态：避免先渲染「还没有任务记录」再变成表格
+  const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const { keyword } = usePageSearch()
   const [statusFilter, setStatusFilter] = useState('all')

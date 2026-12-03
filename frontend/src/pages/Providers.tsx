@@ -108,7 +108,8 @@ export default function ProvidersPage() {
   const { message } = App.useApp()
   const [providers, setProviders] = useState<ProviderInfo[]>([])
   const [settings, setSettings] = useState<SettingsResponse | null>(null)
-  const [loading, setLoading] = useState(false)
+  // 首帧就进入加载态：避免表格先显示「暂无数据」再出现模型列表
+  const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
   const [modalOpen, setModalOpen] = useState(false)
