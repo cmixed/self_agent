@@ -738,6 +738,10 @@ Agent
 - **`retrieved_documents` 是覆盖语义**：每次检索代表「本次计划可见的资料」。
   replan 后 researcher 会重新检索并整体替换，不得追加旧资料
   （追加会让同一 chunk 重复出现，引用编号与写作预算随之失真）。
+- **检索缓存必须带完整 key**：`query` + `top_k` + 冻结后的 `document_ids` +
+  Embedding 签名 + `ChromaStore` 写入版本；文档新增 / 删除 / 元数据更新后
+  版本自增，旧结果立即失效。只做短 TTL（默认 60s），不得用「query → 结果」
+  的全局缓存，也不得跨用户复用范围不明确的结果。
 - 最终答案尽可能引用对应来源。
 - 修改 chunk size / overlap / retrieval top-k 后应重新进行检索评估。
 
@@ -776,6 +780,9 @@ embedding/
 - 更换 Embedding 模型后，需要重新建立向量索引。
 - ChromaDB collection 必须记录 embedding 配置。
 - 不要混用不同维度的 embedding。
+- 启动后在后台线程预热本地 Embedding 模型（`EMBEDDING_WARMUP`，默认开启）：
+  预热失败只记日志，不阻塞启动；工厂用锁保证预热与首个请求不会重复加载。
+  首次检索的模型加载不得同步跑在事件循环里。
 
 ---
 
@@ -818,6 +825,9 @@ tasks.status          当前状态（取最新一次尝试）
 
 表结构变更一律走 `app/memory/sqlite.py` 的幂等迁移（`MIGRATIONS` +
 `PRAGMA table_info` 判列）：只增列/增表，不改写既有数据，可重复执行。
+连接统一启用 WAL + `synchronous=NORMAL` + `busy_timeout`，让 checkpoint / 任务
+写入与页面读取并行；「最新一次尝试」的查询使用
+`task_runs(task_id, attempt_no DESC)` 复合索引。
 
 **技能不在 SQLite**：Agent 技能（结构化指令模块）以文件目录为唯一内容源
 （`data/skills/<skill_id>/SKILL.md` + `references/` / `resources/` / `scripts/`，
@@ -1311,6 +1321,7 @@ planner_completed
 retrieval_started
 retrieval_completed
 writer_started
+writer_token
 writer_completed
 validator_started
 validator_completed
@@ -1333,6 +1344,10 @@ task_cancelled
 ```
 
 不要通过 Streaming 输出模型隐藏推理过程。
+
+``writer_token`` 只携带**正文增量**（不含思考内容），并按约 80 字 / 50ms 合并后
+推送；前端按章节追加到实时草稿，章节完成后清空。Provider 不支持流式时回退为
+一次性交付全文，事件结构不变。
 
 中断恢复（额度不足 / 密钥失效 / 用户取消）必须提供两个动作，而不是让用户删任务重建：
 

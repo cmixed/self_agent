@@ -173,5 +173,75 @@ Dock        当前页操作 + 页内搜索 + 返回 / 帮助 / 主题 + 任务�
 
 ### 预取
 
-侧栏菜单悬停时预热目标页 chunk（`PAGE_IMPORTS`），点击时通常已加载完成；
-预取失败不影响正常导航。
+预取分三层，统一由 `pages/preload.ts` 与 `services/prefetch.ts` 管理：
+
+1. **首屏**：有令牌时 `main.tsx` 立即预热默认工作台 chunk，与鉴权 / 壳渲染并行。
+2. **空闲**：应用壳稳定后，先预热知识库 / 预设 / 任务历史，再补其余页面；
+   同时预取类别、文档、知识库列表。`scheduleIdle` 会跳过 `saveData`、2G 与
+   隐藏标签页。
+3. **意图**：侧栏、顶栏板块切换、全局搜索结果 hover / focus 预热目标页；
+   任务行、文档行、技能卡 hover 预热对应的详情 / 阅读器叠加视图。
+
+预取失败不影响正常导航，真正进入时仍由 `React.lazy` 再加载一次。
+
+## 10. 性能与后台任务
+
+### 资源缓存
+
+`services/resourceCache.ts` 为列表类数据提供 single-flight + 短 TTL 缓存：
+
+- 文档 10s、类别 30s、知识库列表 30s；
+- 上传 / 删除 / 移动文档、改类别、知识库 / 共享 / 分组成员变更后统一
+  `invalidateResources()`，宁可多拉一次，也不长期读旧值；
+- 预取与页面自身请求共用缓存，避免 `Task` / `Presets` / `Settings` /
+  `KnowledgeBase` / `Skills` 各拉一份。
+
+### 可见性
+
+- `TaskRunProvider` 的 5s / 30s 轮询在标签页隐藏时暂停，`visibilitychange`
+  回到前台立即补一次。
+- 任务历史、工作台「最近任务」只在页面活跃时响应 `tasksVersion`；隐藏期间的
+  变化由 `PageActivity` 的活跃态切换补一次，不重复请求。
+- 已用时、搜索注册、数字键、顶栏刷新与 dock 操作都只属于活跃页。
+
+### 状态订阅
+
+`TaskRunProvider` 拆成五组上下文：
+
+- `TaskList`：运行中 / 待查看任务、当前观察 id、胶囊参数、`tasksVersion`；
+- `TaskForm`：输入框、深度、技能、输出方式、原文文档；
+- `TaskDraft`：流式正文增量（只由活跃工作台的 `LiveDraft` 订阅）；
+- `TaskRunState`：当前观察任务的进度、日志、章节、结果；
+- `TaskActions`：运行 / 续跑 / 重跑 / 终止 / 复制 / 下载。
+
+侧栏、设置、任务历史、详情页只需要列表或动作上下文，不再因为每一条写作事件
+跟着重渲染；`useTaskRun()` 保留为四组合并的兼容入口，新代码按需使用细分 hook。
+
+### 检索缓存
+
+`Retriever` 在进程内做短 TTL LRU（默认 60s / 64 条），key 包含：
+
+```text
+query + top_k + document_ids（冻结范围）+ Embedding 签名 + ChromaStore 版本
+```
+
+`ChromaStore` 在文档新增 / 删除 / 元数据更新时自增版本，旧命中立即失效。
+缓存返回副本，调用方修改结果不会污染下一次检索。`RETRIEVAL_CACHE_TTL_SECONDS=0`
+可关闭。
+
+### 流式正文
+
+- Writer 在 SSE 任务中调用 `chat_stream`，Provider 把正文增量写入当前任务的
+  token sink；TaskService 合并约 80 字 / 50ms 后推送 `writer_token` 事件。
+- 只推送正文，不推送思考内容；Provider 不支持流式时回退为非流式，一次性交付
+  全文，事件结构不变。端点若不在流式响应里返回 usage，日志只提示一次，token
+  用量可能被低估。
+- 前端按章节追加到实时草稿，`writer_completed` / 失败 / 取消时清空。
+
+### 后端
+
+- 启动后后台线程预热 Embedding 模型（`EMBEDDING_WARMUP`），避免首次检索在
+  事件循环里加载模型；工厂用锁保证预热与首请求只构造一个实例。
+- SQLite 连接启用 WAL + `synchronous=NORMAL` + `busy_timeout`，并为
+  `task_runs(task_id, attempt_no DESC)` 建复合索引。
+- JSON 响应启用 gzip（`minimum_size=1024`，排除 `text/event-stream`、PDF 与二进制附件）。

@@ -80,6 +80,9 @@ TaskService ──→ LangGraph 工作流（只负责编排）
 决定是否检索、检索什么；长文任务里检索只是第一步，后面还有大纲、分章、校验与
 重试。这样复杂的多步任务才可能完成，而不是把「答案长度」当成能力。
 
+检索结果有进程内短 TTL 缓存：key 含 query、top_k、冻结范围、Embedding 签名与
+`ChromaStore` 写入版本；文档新增 / 删除 / 元数据更新后版本自增，旧结果失效。
+
 ### 4.2 长文分章生成，篇幅用软目标
 
 一次性生成长文容易中断、难以定位问题。Writer 按章生成，校验也按章进行。
@@ -277,6 +280,9 @@ Dock        当前页操作 + 页内搜索按钮 + 全局动作（返回 / 帮�
 | SQLite | 任务 / `task_runs` 尝试记录 / 长期记忆 / 类别映射 / checkpoint / 知识库与共享（`knowledge_bases`、`team_groups`、`team_group_members`、`kb_shares`） | 技能内容、原始文档 |
 | `data/skills/` | `SKILL.md` + 附件 + sidecar state | 运行期状态 |
 | `data/documents/` | 上传的原文件 | 向量 |
+
+SQLite 连接统一启用 WAL / `synchronous=NORMAL` / `busy_timeout`；任务尝试按
+`task_runs(task_id, attempt_no DESC)` 建复合索引，列表与详情都取最新一次尝试。
 
 ## 6. 有意的取舍
 

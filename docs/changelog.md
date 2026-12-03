@@ -95,3 +95,64 @@ cd frontend && npm run build    通过
 ```
 
 未触碰 AgentState、LangGraph 拓扑、API 协议与数据表；后端无行为变化。
+
+### 性能：预加载、资源缓存与后台任务
+
+- 首屏有令牌时立即预热默认工作台 chunk（`main.tsx`），与鉴权 / 壳渲染并行。
+- 应用壳空闲后分两批预热页面 chunk：先知识库 / 预设 / 任务历史，再补其余页面；
+  同时预取类别、文档、知识库列表。
+- 顶栏板块切换、全局搜索结果 hover / focus 预热目标页；任务行、文档行、技能卡
+  hover 预热详情 / 阅读器叠加视图。
+- 新增 `services/resourceCache.ts`：文档 / 类别 / 知识库列表 single-flight +
+  短 TTL；上传、删除、移动文档、改类别、知识库 / 共享 / 分组成员变更后统一失效。
+- `TaskRunProvider` 在标签页隐藏时暂停轮询，回到前台立即补一次；任务历史与
+  工作台「最近任务」只在页面活跃时响应 `tasksVersion`，隐藏期间不请求。
+- 后端启动后后台线程预热 Embedding 模型（`EMBEDDING_WARMUP`），工厂加锁避免
+  预热与首请求重复加载；原文输出的自动检索也改为在线程中构造 RAG Tool。
+- SQLite 连接启用 WAL / `synchronous=NORMAL` / `busy_timeout`，新增
+  `task_runs(task_id, attempt_no DESC)` 复合索引。
+- 增加 gzip 中间件（`minimum_size=1024`，默认排除 SSE）。
+
+**为什么**：页面常驻与骨架屏解决的是「切页抖动」，但首屏 chunk、跨页面重复
+请求、后台轮询和首次检索仍会拖慢感知速度。预取按「首屏 → 空闲 → 意图」分层，
+避免一次性抢带宽；资源缓存用写后失效 + 短 TTL 控制陈旧风险；后端把模型加载与
+SQLite 读写从关键路径移开。
+
+**验证**：
+
+```text
+cd backend && uv run ruff format --check . && uv run ruff check . && uv run pyright && uv run pytest -q
+cd frontend && npm run check && npm test && npm run build
+```
+
+后端 659 passed；前端 152 passed。未触碰 AgentState、LangGraph 拓扑与 API 协议。
+
+### 性能：上下文拆分、检索缓存与流式正文
+
+- `TaskRunProvider` 拆成 `TaskList` / `TaskForm` / `TaskDraft` / `TaskRunState` /
+  `TaskActions` 五组上下文，并用 `useMemo` 稳定每组值；侧栏、设置、任务历史、
+  详情页不再跟着每条写作事件重渲染。`useTaskRun()` 保留为合并兼容入口。
+- `Retriever` 增加短 TTL LRU 检索缓存（`RETRIEVAL_CACHE_TTL_SECONDS`，默认 60s；
+  `RETRIEVAL_CACHE_MAX_ENTRIES`，默认 64）。key 含 query、top_k、冻结范围、
+  Embedding 签名与 `ChromaStore` 写入版本；文档新增 / 删除 / 元数据更新后
+  version 自增，旧结果失效。缓存返回副本。
+- 新增 `chat_stream`：OpenAI 兼容 Provider 解析 SSE 正文增量，`stream_options`
+  被拒绝时去掉后重试；端点不支持流式时回退非流式。思考内容不并入正文。
+- Writer 在 SSE 任务中使用流式；TaskService 合并约 80 字 / 50ms 后推送
+  `writer_token`，章节完成 / 失败 / 取消时前端清空实时草稿。非流式 Provider
+  仍一次性交付全文，事件结构不变。
+- 设置页 / 任务页在运行中展示当前章节的实时草稿，最多滚动 180px。
+
+**为什么**：P2 不改变最终内容与 Agent 拓扑，只减少无关渲染和重复检索，
+并把长章节的等待变成可见的逐步输出。检索缓存用完整 key + 写版本失效避免
+「旧资料混进新结果」；流式只传正文，不改变校验与最终整合。
+
+**验证**：
+
+```text
+cd backend && uv run ruff format --check . && uv run ruff check . && uv run pyright && uv run pytest -q
+cd frontend && npm run check && npm test && npm run build
+```
+
+后端 667 passed；前端 155 passed。新增检索缓存、流式 Provider、上下文拆分与
+实时草稿归并测试。
