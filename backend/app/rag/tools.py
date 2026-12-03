@@ -83,6 +83,37 @@ def format_context(
     return "\n\n".join(blocks)
 
 
+def format_context_subset(
+    documents: Sequence[RetrievedDocument],
+    selected: Sequence[RetrievedDocument],
+    *,
+    max_chars_per_document: int = _MAX_CONTEXT_CHARS_PER_DOCUMENT,
+) -> str:
+    """按 ``selected`` 子集渲染上下文，但编号沿用 ``documents`` 全集中的位置。
+
+    编号一致性是硬约束：Validator 的越界检查、最终「参考来源」与任务结果
+    ``sources`` 都按 ``dedupe_documents(documents)`` 全集编号。因此本函数先用
+    全集确定每条的编号，再只输出 ``selected`` 中出现的条目；Writer 看到的
+    ``[n]`` 与最终来源列表严格对齐，裁剪不会制造悬空引用。
+
+    ``selected`` 应取自 ``dedupe_documents(documents)``（同一批对象），按对象身份
+    匹配编号，因此编号与 ``format_context`` / ``render_references`` 严格一致。
+    """
+    unique = dedupe_documents(documents)
+    positions: dict[int, int] = {id(document): index for index, document in enumerate(unique)}
+
+    blocks: list[str] = []
+    for document in selected:
+        index = positions.get(id(document))
+        if index is None:
+            continue
+        page = document.get("page")
+        location = f"，第 {page} 页" if page is not None else ""
+        content = document.get("content", "")[:max_chars_per_document]
+        blocks.append(f"[{index + 1}] 来源：{document.get('filename', '')}{location}\n{content}")
+    return "\n\n".join(blocks)
+
+
 def render_references(documents: Sequence[RetrievedDocument], *, heading: bool = True) -> str:
     """渲染「参考来源」列表。
 

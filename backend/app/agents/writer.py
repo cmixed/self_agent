@@ -25,6 +25,7 @@ from app.agents.chapters import (
 )
 from app.agents.memory_context import render_memories
 from app.agents.preferences import render_preferences
+from app.agents.section_context import select_documents_for_section
 from app.agents.skills import render_skill_outputs
 from app.core.limits import DEFAULT_TOTAL_CHARS
 from app.core.logging import get_logger
@@ -32,7 +33,7 @@ from app.llm.base import ChatMessage, LLMProvider, LLMResponse
 from app.llm.streaming import current_token_sink, emit_token, flush_tokens
 from app.models.state import AgentState, Section, StepResult, WritingBudget
 from app.prompts import render_prompt
-from app.rag.tools import format_context
+from app.rag.tools import format_context_subset
 from app.services.verbatim_service import render_verbatim_notice
 
 logger = get_logger(__name__)
@@ -96,7 +97,11 @@ def _render_section_input(
 
     documents = state.get("retrieved_documents") or []
     if documents:
-        lines.append(f"检索到的资料（请用 [编号] 引用）：\n{format_context(documents)}")
+        # 按本章标题 + 要点选相关资料，减少每章重复注入；编号沿用全集。
+        visible = select_documents_for_section(documents, title=title, points=points)
+        lines.append(
+            f"检索到的资料（请用 [编号] 引用）：\n{format_context_subset(documents, visible)}"
+        )
     elif budget["no_sources"]:
         lines.append(
             "注意：本任务需要检索用户资料，但知识库中没有检索到相关内容。"
