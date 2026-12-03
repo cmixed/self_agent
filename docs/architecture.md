@@ -102,6 +102,19 @@ effective_chars  min(requested, max(300, source_chars * 2))   # 资料受限时
 资料不足时**宁短勿凑**：不把少量资料拆成很多空章，最终文档追加「资料限制说明」。
 预算写入 `AgentState.writing_budget`，各节点读取同一份，不各算一套。
 
+### 4.3.1 Writer 按章选资料，编号沿用全集
+
+Writer 每章不再注入全部检索资料：`app/agents/section_context.py` 用章节标题 +
+要点与文档「文件名 + 正文」做词面重合打分，选出至多 3 条最相关资料
+（`DEFAULT_MAX_DOCS_PER_SECTION`），无命中时退回全集。确定性、不调用模型。
+
+引用编号**不变**：`format_context_subset`（`app/rag/tools.py`）只输出子集条目，
+编号沿用 `dedupe_documents(documents)` 全集位置。Validator 的越界检查、最终
+「参考来源」与 `sources` 都按全集编号，裁剪不会制造悬空引用。
+
+写作预算的 `source_chars` 仍按全集计算，偏保守（不会因裁剪低估篇幅）。
+技能结论是写作依据且无章节归属信号，不做按章切分，避免丢失信息。
+
 ### 4.4 校验定位优先，引用问题不触发 replan
 
 一次 replan 会重置计划、大纲和全部章节，成本接近翻倍。因此整篇校验判定

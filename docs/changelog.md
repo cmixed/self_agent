@@ -156,3 +156,29 @@ cd frontend && npm run check && npm test && npm run build
 
 后端 667 passed；前端 155 passed。新增检索缓存、流式 Provider、上下文拆分与
 实时草稿归并测试。
+
+### 性能：Writer 按章选资料，减少每章重复上下文
+
+- 新增 `app/agents/section_context.py`：Writer 每章只注入与本章标题 / 要点最
+  相关的检索资料（词面 2-gram 覆盖率打分，至多 3 条，无命中退回全集）。
+  确定性、不调用模型，避免为裁剪额外付费。
+- 新增 `format_context_subset`（`app/rag/tools.py`）：只输出子集条目，编号
+  沿用 `dedupe_documents` 全集位置，与 Validator 越界检查、最终「参考来源」
+  和 `sources` 严格一致，裁剪不制造悬空引用。
+- 写作预算 `source_chars` 仍按全集计算（保守方向）；技能结论无章节归属信号，
+  不做按章切分，避免丢失写作依据。
+
+**为什么**：Writer 原本每章注入全部检索资料，实测 6 章累计重复约 1.6 万字，
+是每章输入中占比最大的一块。按章选资料把这块降到约 4 千字，直接减少模型
+输入 token 与 prefill 开销；不动 Agent 拓扑与 State，风险集中在生成质量，
+故保留「无命中退回全集」与全集编号两道保险。
+
+**验证**：
+
+```text
+cd backend && uv run ruff format --check . && uv run ruff check . && uv run pyright && uv run pytest -q
+cd frontend && npm run check && npm test && npm run build
+```
+
+后端 671 passed（新增 `test_section_context.py` 4 例）；前端 155 passed。
+实测典型场景 6 章检索注入从 15804 字降到 4219 字（-73.3%）。

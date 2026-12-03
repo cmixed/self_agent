@@ -742,6 +742,9 @@ Agent
   Embedding 签名 + `ChromaStore` 写入版本；文档新增 / 删除 / 元数据更新后
   版本自增，旧结果立即失效。只做短 TTL（默认 60s），不得用「query → 结果」
   的全局缓存，也不得跨用户复用范围不明确的结果。
+- Writer 每章只注入与本章最相关的检索资料（`app/agents/section_context.py`，
+  词面打分、至多 3 条、无命中退回全集）；`format_context_subset` 的编号沿用
+  `dedupe_documents` 全集位置，与 Validator / 来源列表一致，裁剪不得改变编号。
 - 最终答案尽可能引用对应来源。
 - 修改 chunk size / overlap / retrieval top-k 后应重新进行检索评估。
 
