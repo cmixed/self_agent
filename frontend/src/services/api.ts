@@ -47,8 +47,22 @@ import type {
 } from '../types/api'
 
 import { authFetch, getToken } from './auth'
+import { cachedResource, invalidateResources } from './resourceCache'
 
 const API_BASE = '/api'
+
+/** 列表类数据的短 TTL：写操作会主动 invalidate，TTL 只兜底跨标签页等遗漏。 */
+const DOCUMENTS_TTL_MS = 10_000
+const CATEGORIES_TTL_MS = 30_000
+const KNOWLEDGE_BASES_TTL_MS = 30_000
+
+/** 任何会改变文档 / 类别 / 知识库的写操作完成后清空资源缓存。 */
+function invalidateAfter<T>(promise: Promise<T>): Promise<T> {
+  return promise.then((value) => {
+    invalidateResources()
+    return value
+  })
+}
 
 export class ApiError extends Error {
   readonly status: number
@@ -314,26 +328,38 @@ async function streamSse(
 
 export function listDocuments(kbId?: string): Promise<{ documents: DocumentInfo[] }> {
   const query = kbId ? `?kb_id=${encodeURIComponent(kbId)}` : ''
-  return request<{ documents: DocumentInfo[] }>(`/documents${query}`)
+  return cachedResource(
+    `documents:${kbId ?? '*'}`,
+    () => request<{ documents: DocumentInfo[] }>(`/documents${query}`),
+    DOCUMENTS_TTL_MS,
+  )
 }
 
 export function deleteDocument(documentId: string): Promise<{ status: string }> {
-  return request<{ status: string }>(`/documents/${documentId}`, { method: 'DELETE' })
+  return invalidateAfter(
+    request<{ status: string }>(`/documents/${documentId}`, { method: 'DELETE' }),
+  )
 }
 
 /** 把文档移动到另一个知识库（源库与目标库都需要编辑能力）。 */
 export function moveDocument(documentId: string, kbId: string): Promise<DocumentInfo> {
-  return request<DocumentInfo>(`/documents/${documentId}/kb`, {
-    method: 'PATCH',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ kb_id: kbId }),
-  })
+  return invalidateAfter(
+    request<DocumentInfo>(`/documents/${documentId}/kb`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ kb_id: kbId }),
+    }),
+  )
 }
 
 // --- 知识库（一等公民）---
 
 export function listKnowledgeBases(): Promise<{ items: KnowledgeBase[] }> {
-  return request<{ items: KnowledgeBase[] }>('/kb')
+  return cachedResource(
+    'knowledge-bases',
+    () => request<{ items: KnowledgeBase[] }>('/kb'),
+    KNOWLEDGE_BASES_TTL_MS,
+  )
 }
 
 export function getKnowledgeBase(kbId: string): Promise<KnowledgeBaseDetail> {
@@ -345,30 +371,36 @@ export function createKnowledgeBase(payload: {
   description?: string
   kind?: 'personal' | 'team'
 }): Promise<KnowledgeBaseDetail> {
-  return request<KnowledgeBaseDetail>('/kb', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(payload),
-  })
+  return invalidateAfter(
+    request<KnowledgeBaseDetail>('/kb', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    }),
+  )
 }
 
 export function updateKnowledgeBase(
   kbId: string,
   payload: { name?: string; description?: string },
 ): Promise<KnowledgeBaseDetail> {
-  return request<KnowledgeBaseDetail>(`/kb/${kbId}`, {
-    method: 'PATCH',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(payload),
-  })
+  return invalidateAfter(
+    request<KnowledgeBaseDetail>(`/kb/${kbId}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    }),
+  )
 }
 
 export function deleteKnowledgeBase(
   kbId: string,
 ): Promise<{ kb_id: string; status: string; documents_removed: number }> {
-  return request<{ kb_id: string; status: string; documents_removed: number }>(`/kb/${kbId}`, {
-    method: 'DELETE',
-  })
+  return invalidateAfter(
+    request<{ kb_id: string; status: string; documents_removed: number }>(`/kb/${kbId}`, {
+      method: 'DELETE',
+    }),
+  )
 }
 
 // --- 共享与审批 ---
@@ -382,11 +414,13 @@ export interface CreateSharePayload {
 }
 
 export function createShare(kbId: string, payload: CreateSharePayload): Promise<ShareItem> {
-  return request<ShareItem>(`/kb/${kbId}/shares`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(payload),
-  })
+  return invalidateAfter(
+    request<ShareItem>(`/kb/${kbId}/shares`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    }),
+  )
 }
 
 export function listShares(
@@ -396,23 +430,27 @@ export function listShares(
 }
 
 export function decideShare(shareId: string, approve: boolean, note = ''): Promise<ShareItem> {
-  return request<ShareItem>(`/shares/${shareId}/decide`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ approve, note }),
-  })
+  return invalidateAfter(
+    request<ShareItem>(`/shares/${shareId}/decide`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ approve, note }),
+    }),
+  )
 }
 
 export function revokeShare(shareId: string): Promise<void> {
-  return request<void>(`/shares/${shareId}`, { method: 'DELETE' })
+  return invalidateAfter(request<void>(`/shares/${shareId}`, { method: 'DELETE' }))
 }
 
 export function updateShare(shareId: string, caps: DocumentCaps): Promise<ShareItem> {
-  return request<ShareItem>(`/shares/${shareId}`, {
-    method: 'PATCH',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ caps }),
-  })
+  return invalidateAfter(
+    request<ShareItem>(`/shares/${shareId}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ caps }),
+    }),
+  )
 }
 
 export function getShareGraph(): Promise<ShareGraphData> {
@@ -426,26 +464,30 @@ export function listGroups(): Promise<{ items: GroupItem[] }> {
 }
 
 export function createGroup(name: string, description = ''): Promise<GroupItem> {
-  return request<GroupItem>('/groups', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ name, description }),
-  })
+  return invalidateAfter(
+    request<GroupItem>('/groups', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name, description }),
+    }),
+  )
 }
 
 export function updateGroup(
   groupId: string,
   payload: { name?: string; description?: string },
 ): Promise<GroupItem> {
-  return request<GroupItem>(`/groups/${groupId}`, {
-    method: 'PATCH',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(payload),
-  })
+  return invalidateAfter(
+    request<GroupItem>(`/groups/${groupId}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    }),
+  )
 }
 
 export function deleteGroup(groupId: string): Promise<void> {
-  return request<void>(`/groups/${groupId}`, { method: 'DELETE' })
+  return invalidateAfter(request<void>(`/groups/${groupId}`, { method: 'DELETE' }))
 }
 
 export function addGroupMember(
@@ -453,15 +495,17 @@ export function addGroupMember(
   userId: string,
   role: 'manager' | 'member' = 'member',
 ): Promise<GroupItem> {
-  return request<GroupItem>(`/groups/${groupId}/members`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ user_id: userId, role }),
-  })
+  return invalidateAfter(
+    request<GroupItem>(`/groups/${groupId}/members`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ user_id: userId, role }),
+    }),
+  )
 }
 
 export function joinGroup(groupId: string): Promise<GroupItem> {
-  return request<GroupItem>(`/groups/${groupId}/join`, { method: 'POST' })
+  return invalidateAfter(request<GroupItem>(`/groups/${groupId}/join`, { method: 'POST' }))
 }
 
 export function decideGroupMember(
@@ -469,13 +513,17 @@ export function decideGroupMember(
   userId: string,
   approve: boolean,
 ): Promise<GroupItem> {
-  return request<GroupItem>(`/groups/${groupId}/members/${userId}/decide?approve=${approve}`, {
-    method: 'POST',
-  })
+  return invalidateAfter(
+    request<GroupItem>(`/groups/${groupId}/members/${userId}/decide?approve=${approve}`, {
+      method: 'POST',
+    }),
+  )
 }
 
 export function removeGroupMember(groupId: string, userId: string): Promise<void> {
-  return request<void>(`/groups/${groupId}/members/${userId}`, { method: 'DELETE' })
+  return invalidateAfter(
+    request<void>(`/groups/${groupId}/members/${userId}`, { method: 'DELETE' }),
+  )
 }
 
 export function setGroupMemberRole(
@@ -483,9 +531,11 @@ export function setGroupMemberRole(
   userId: string,
   role: 'manager' | 'member',
 ): Promise<GroupItem> {
-  return request<GroupItem>(`/groups/${groupId}/members/${userId}?role=${role}`, {
-    method: 'PATCH',
-  })
+  return invalidateAfter(
+    request<GroupItem>(`/groups/${groupId}/members/${userId}?role=${role}`, {
+      method: 'PATCH',
+    }),
+  )
 }
 
 /** 上传并索引文档（multipart：不要手动设置 Content-Type，交给浏览器带 boundary）。
@@ -523,7 +573,9 @@ export function uploadDocument(
     xhr.onload = () => {
       if (xhr.status >= 200 && xhr.status < 300) {
         try {
-          resolve(JSON.parse(xhr.responseText) as DocumentInfo)
+          const document = JSON.parse(xhr.responseText) as DocumentInfo
+          invalidateResources()
+          resolve(document)
         } catch {
           reject(new ApiError(xhr.status, { error: 'invalid_response', error_type: 'unknown' }))
         }
@@ -567,10 +619,12 @@ export function previewKnowledgeImport(file: File): Promise<KnowledgeImportPrevi
 }
 
 export function confirmKnowledgeImport(token: string): Promise<KnowledgeImportResult> {
-  return request<KnowledgeImportResult>('/documents/import', {
-    method: 'POST',
-    body: JSON.stringify({ token }),
-  })
+  return invalidateAfter(
+    request<KnowledgeImportResult>('/documents/import', {
+      method: 'POST',
+      body: JSON.stringify({ token }),
+    }),
+  )
 }
 
 // --- 技能 ---
@@ -840,27 +894,35 @@ export function testProvider(payload: {
 // --- 知识库类别（多标签组织）---
 
 export function listCategories(): Promise<CategoryListResponse> {
-  return request<CategoryListResponse>('/categories')
+  return cachedResource(
+    'categories',
+    () => request<CategoryListResponse>('/categories'),
+    CATEGORIES_TTL_MS,
+  )
 }
 
 export function createCategory(payload: {
   name: string
   description?: string
 }): Promise<CategoryInfo> {
-  return request<CategoryInfo>('/categories', {
-    method: 'POST',
-    body: JSON.stringify(payload),
-  })
+  return invalidateAfter(
+    request<CategoryInfo>('/categories', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  )
 }
 
 export function updateCategory(
   categoryId: string,
   payload: { name?: string; description?: string },
 ): Promise<CategoryInfo> {
-  return request<CategoryInfo>(`/categories/${encodeURIComponent(categoryId)}`, {
-    method: 'PUT',
-    body: JSON.stringify(payload),
-  })
+  return invalidateAfter(
+    request<CategoryInfo>(`/categories/${encodeURIComponent(categoryId)}`, {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    }),
+  )
 }
 
 export async function deleteCategory(categoryId: string): Promise<void> {
@@ -870,6 +932,7 @@ export async function deleteCategory(categoryId: string): Promise<void> {
   if (!response.ok) {
     throw await toApiError(response)
   }
+  invalidateResources()
 }
 
 /** 整组替换某文档的类别。 */
@@ -877,9 +940,11 @@ export function setDocumentCategories(
   documentId: string,
   categoryIds: string[],
 ): Promise<{ document_id: string; category_ids: string[] }> {
-  return request<{ document_id: string; category_ids: string[] }>(
-    `/documents/${encodeURIComponent(documentId)}/categories`,
-    { method: 'PUT', body: JSON.stringify({ category_ids: categoryIds }) },
+  return invalidateAfter(
+    request<{ document_id: string; category_ids: string[] }>(
+      `/documents/${encodeURIComponent(documentId)}/categories`,
+      { method: 'PUT', body: JSON.stringify({ category_ids: categoryIds }) },
+    ),
   )
 }
 
@@ -944,8 +1009,10 @@ export function previewBackupImport(file: File): Promise<BackupImportPreview> {
 }
 
 export function confirmBackupImport(token: string): Promise<BackupImportResult> {
-  return request<BackupImportResult>('/backup/import', {
-    method: 'POST',
-    body: JSON.stringify({ token }),
-  })
+  return invalidateAfter(
+    request<BackupImportResult>('/backup/import', {
+      method: 'POST',
+      body: JSON.stringify({ token }),
+    }),
+  )
 }

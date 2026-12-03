@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { act, cleanup, renderHook } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, renderHook, screen } from '@testing-library/react'
 import type { ReactNode } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test'
 
@@ -9,7 +9,8 @@ import { DEFAULT_PILL_SETTINGS, readPillSettings, writePillSettings } from '../u
 import { useElapsedSeconds } from '../hooks/useElapsedSeconds'
 import { NavProvider, useNav } from './nav'
 import type { PageKey } from './nav'
-import { TaskRunProvider, useTaskRun } from './taskRun'
+import { TaskRunProvider, useTaskForm, useTaskList, useTaskRun, useTaskRunState } from './taskRun'
+import type { TaskListValue, TaskRunStateValue } from './taskRun'
 
 const mocks = vi.hoisted(() => ({
   streamTask: vi.fn(),
@@ -120,6 +121,33 @@ beforeEach(() => {
 
 afterEach(cleanup)
 
+describe('TaskRunContext 拆分', () => {
+  it('表单变化不会重建列表 / 运行态上下文', () => {
+    const listValues: TaskListValue[] = []
+    const stateValues: TaskRunStateValue[] = []
+
+    function Probe() {
+      const form = useTaskForm()
+      listValues.push(useTaskList())
+      stateValues.push(useTaskRunState())
+      return (
+        <button type="button" onClick={() => form.setQuery('新任务')}>
+          输入
+        </button>
+      )
+    }
+
+    render(<Probe />, { wrapper })
+    const firstList = listValues[listValues.length - 1]
+    const firstState = stateValues[stateValues.length - 1]
+
+    fireEvent.click(screen.getByRole('button', { name: '输入' }))
+
+    expect(listValues[listValues.length - 1]).toBe(firstList)
+    expect(stateValues[stateValues.length - 1]).toBe(firstState)
+  })
+})
+
 describe('TaskRunProvider 初始状态', () => {
   it('空运行时的默认值与可写状态', () => {
     const { result } = renderHook(() => useTaskRun(), { wrapper })
@@ -155,6 +183,29 @@ describe('TaskRunProvider 初始状态', () => {
 })
 
 describe('TaskRunProvider 事件归并', () => {
+  it('writer_token 增量合并到实时草稿', async () => {
+    const result = await runScript([
+      ev('task_started', { mode: 'longform' }),
+      ev('writer_started', { step: 'chapter_1' }),
+      ev('writer_token', { step: 'chapter_1', text: '第一段' }),
+      ev('writer_token', { step: 'chapter_1', text: '，第二段' }),
+    ])
+
+    expect(result.current.streamingChapter).toBe(1)
+    expect(result.current.streamingText).toBe('第一段，第二段')
+  })
+
+  it('章节完成后清空实时草稿', async () => {
+    const result = await runScript([
+      ev('writer_started', { step: 'chapter_1' }),
+      ev('writer_token', { step: 'chapter_1', text: '正文' }),
+      ev('writer_completed', { step: 'chapter_1' }),
+    ])
+
+    expect(result.current.streamingChapter).toBeNull()
+    expect(result.current.streamingText).toBe('')
+  })
+
   it('直接输出原文：只走查找 / 读取两步，结果不产生章节', async () => {
     mocks.streamTask.mockImplementation(
       async (_query: string, onEvent: (event: TaskEvent) => void) => {

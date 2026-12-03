@@ -54,10 +54,15 @@ async def test_stream_emits_events_in_execution_order() -> None:
     service = TaskService(_provider(), max_retries=0)
 
     events = await collect(service, "写一篇 RAG 综述")
-    names = [event["event"] for event in events]
+    names = [event["event"] for event in events if event["event"] != "writer_token"]
 
     assert names == _HAPPY_EVENTS
     assert all(event["task_id"] for event in events)
+
+    # 非流式 Provider 走 fallback：正文一次性作为 writer_token 交付
+    tokens = [event for event in events if event["event"] == "writer_token"]
+    assert tokens and tokens[0]["step"] == "chapter_1"
+    assert tokens[0]["text"] == DRAFT_TEXT
 
     planned = next(event for event in events if event["event"] == "planner_completed")
     assert planned["plan"]["goal"] == PLAN_PAYLOAD["goal"]

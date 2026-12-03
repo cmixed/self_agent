@@ -55,6 +55,8 @@ def _isolate_settings(
     # 单元测试默认不自动提取长期记忆：避免任何用例在后台访问真实模型。
     # 需要验证提取的用例在测试体内重新打开并清理 settings 缓存。
     monkeypatch.setenv("MEMORY_AUTO_EXTRACT", "false")
+    # 不在测试里加载真实 Embedding 模型：后台预热由生产启动流程负责
+    monkeypatch.setenv("EMBEDDING_WARMUP", "false")
     monkeypatch.setenv("SQLITE_PATH", str(tmp_path / "app.db"))
     monkeypatch.setenv("CHECKPOINT_PATH", str(tmp_path / "checkpoints.db"))
     monkeypatch.setenv("SETTINGS_PATH", str(tmp_path / "settings.json"))

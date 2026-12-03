@@ -28,7 +28,8 @@ from app.agents.preferences import render_preferences
 from app.agents.skills import render_skill_outputs
 from app.core.limits import DEFAULT_TOTAL_CHARS
 from app.core.logging import get_logger
-from app.llm.base import ChatMessage, LLMProvider
+from app.llm.base import ChatMessage, LLMProvider, LLMResponse
+from app.llm.streaming import current_token_sink, emit_token, flush_tokens
 from app.models.state import AgentState, Section, StepResult, WritingBudget
 from app.prompts import render_prompt
 from app.rag.tools import format_context
@@ -37,6 +38,24 @@ from app.services.verbatim_service import render_verbatim_notice
 logger = get_logger(__name__)
 
 _WRITER_SYSTEM_PROMPT = render_prompt("writer.md")
+
+
+async def _chat(
+    llm: LLMProvider,
+    messages: list[ChatMessage],
+    *,
+    temperature: float,
+) -> LLMResponse:
+    """Writer 的模型调用：SSE 任务走流式，其余场景保持非流式。"""
+    if current_token_sink() is not None:
+        response = await llm.chat_stream(
+            messages,
+            on_delta=emit_token,
+            temperature=temperature,
+        )
+        flush_tokens()
+        return response
+    return await llm.chat(messages, temperature=temperature)
 
 
 def _render_section_input(
@@ -187,14 +206,15 @@ def make_writer_node(
                 ),
             ),
         ]
-        response = await llm.chat(messages, temperature=0.7)
+        response = await _chat(llm, messages, temperature=0.7)
         content = response.content.strip()
         truncated = response.finish_reason == "length"
 
         # 被输出长度上限截断：追加一次有限续写（有上限，绝不无限续）
         if truncated and content:
             tail = content[-500:]
-            continuation = await llm.chat(
+            continuation = await _chat(
+                llm,
                 [
                     ChatMessage(role="system", content=_WRITER_SYSTEM_PROMPT),
                     ChatMessage(

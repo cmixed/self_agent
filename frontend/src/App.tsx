@@ -49,6 +49,8 @@ import { PageSearchBar, PageSearchProvider, usePageSearch } from './components/P
 import QuickSearch from './components/QuickSearch'
 import ShortcutHelp from './components/ShortcutHelp'
 import { fetchMe, getCachedUser, getToken, logout, onUnauthorized } from './services/auth'
+import { prefetchPage } from './pages/preload'
+import { prefetchAfterBoot } from './services/prefetch'
 import ProviderSwitch from './components/ProviderSwitch'
 import { ViewStackProvider, useViewStack } from './components/ViewStack'
 import { BadgesProvider, useBadges, useReportBadge } from './state/badges'
@@ -58,7 +60,7 @@ import { useHealth } from './hooks/useHealth'
 import { useIsNarrow } from './hooks/useIsNarrow'
 import { NavProvider, useNav } from './state/nav'
 import type { PageKey } from './state/nav'
-import { TaskRunProvider, useTaskRun } from './state/taskRun'
+import { TaskRunProvider, useTaskList } from './state/taskRun'
 import { APP_VERSION, BRAND_NAME, LAYOUT, buildThemeConfig } from './theme/config'
 import type { ResolvedTheme, ThemeMode } from './theme/config'
 import { useUiPreferences } from './theme/useUiPreferences'
@@ -78,25 +80,6 @@ const LoginPage = lazy(() => import('./pages/Login'))
 const DocumentView = lazy(() => import('./components/DocumentView'))
 const SkillView = lazy(() => import('./components/SkillView'))
 const TaskDetailView = lazy(() => import('./components/TaskDetailView'))
-
-/** 侧栏 / 板块切换悬停时预热目标页 chunk：点击时通常已就绪，不再先闪骨架。 */
-const PAGE_IMPORTS: Record<PageKey, () => Promise<unknown>> = {
-  workspace: () => import('./pages/Task'),
-  knowledge: () => import('./pages/KnowledgeBase'),
-  presets: () => import('./pages/Presets'),
-  history: () => import('./pages/History'),
-  skills: () => import('./pages/Skills'),
-  memory: () => import('./pages/Memory'),
-  team: () => import('./pages/Members'),
-  providers: () => import('./pages/Providers'),
-  settings: () => import('./pages/Settings'),
-}
-
-function prefetchPage(key: PageKey): void {
-  void PAGE_IMPORTS[key]().catch(() => {
-    // 预取失败不影响正常导航：点击时 lazy 会再试一次
-  })
-}
 
 const { Content, Sider } = Layout
 
@@ -212,6 +195,11 @@ export default function App() {
     }
   }, [])
 
+  // 登录成功后立即预热默认工作台；首屏已由 main.tsx 提前触发
+  useEffect(() => {
+    if (authed === true) prefetchPage('workspace')
+  }, [authed])
+
   const handleLogout = async () => {
     await logout()
     setAuthed(false)
@@ -284,6 +272,9 @@ function AppShell({
     setVisited((prev) => (prev.includes(page) ? prev : [...prev, page]))
   }, [page])
 
+  // 登录后空闲预取：优先页面 chunk + 公共列表数据，再补其余页面
+  useEffect(() => prefetchAfterBoot(), [])
+
   // 首次进入某页时，visited 要到 effect 之后才更新；这里先把当前页并入渲染集合，
   // 否则切页的第一帧会出现「全部隐藏」的空白。
   const renderedPages = useMemo(
@@ -309,7 +300,7 @@ function AppShell({
   }, [page])
 
   const { health, loaded, reload } = useHealth()
-  const { running, runningTasks, finishedTasks } = useTaskRun()
+  const { running, runningTasks, finishedTasks } = useTaskList()
   const { overlays, canGoBack, back, closeAll } = useViewStack()
   const { setHelpOpen, searchOpen, setSearchOpen, register, unregister } = useShortcuts()
   const { badges } = useBadges()

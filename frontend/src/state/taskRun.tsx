@@ -1,5 +1,5 @@
-import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react'
-import type { ReactNode } from 'react'
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
+import type { Context, ReactNode } from 'react'
 
 import type {
   ChapterValidation,
@@ -144,11 +144,11 @@ function taskSignature(tasks: readonly TaskSummary[]): string {
     .join(',')
 }
 
-export interface TaskRunValue {
-  query: string
-  setQuery: (value: string) => void
+export interface TaskListValue {
   /** 当前观察的任务是否仍在执行（后台其它任务不影响它） */
   running: boolean
+  /** 当前观察的任务 id（与列表一起放，避免 dock 跟着 token 重渲染） */
+  taskId: string | null
   /** 服务端所有运行中任务（顶栏胶囊数据） */
   runningTasks: TaskSummary[]
   /** 已结束但用户还没查看的任务（顶栏常驻胶囊，刷新后仍保留） */
@@ -165,11 +165,31 @@ export interface TaskRunValue {
   clearAcknowledged: () => void
   /** 任务状态变化信号：列表页 / 最近任务据此刷新 */
   tasksVersion: number
+}
+
+export interface TaskFormValue {
+  query: string
+  setQuery: (value: string) => void
+  /** 用户选择的执行深度（仅影响新任务；续跑/重跑沿用原记录） */
+  depth: TaskDepth
+  setDepth: (depth: TaskDepth) => void
+  useSkills: boolean
+  setUseSkills: (value: boolean) => void
+  /** 输出方式：正常生成 / 直接输出知识库原文（本次任务参数） */
+  outputMode: OutputMode
+  setOutputMode: (mode: OutputMode) => void
+  /** 直接输出原文时指定的文档；null 表示自动选择 */
+  verbatimDocumentId: string | null
+  setVerbatimDocumentId: (documentId: string | null) => void
+  activeTab: string
+  setActiveTab: (key: string) => void
+}
+
+export interface TaskRunStateValue {
   hasStarted: boolean
   aborted: boolean
   error: string | null
   dismissError: () => void
-  taskId: string | null
   /** 本次观察任务的开始时间（毫秒）；「已用时」由读取它的组件自己计时 */
   startedAt: number | null
   duration: number | null
@@ -198,24 +218,22 @@ export interface TaskRunValue {
   /** 本次任务的执行模式（direct / brief / longform），来自 task_started */
   mode: string | null
   profile: TaskProfile | null
-  /** 用户选择的执行深度（仅影响新任务；续跑/重跑沿用原记录） */
-  depth: TaskDepth
-  setDepth: (depth: TaskDepth) => void
-  useSkills: boolean
-  setUseSkills: (value: boolean) => void
-  /** 输出方式：正常生成 / 直接输出知识库原文（本次任务参数） */
-  outputMode: OutputMode
-  setOutputMode: (mode: OutputMode) => void
-  /** 直接输出原文时指定的文档；null 表示自动选择 */
-  verbatimDocumentId: string | null
-  setVerbatimDocumentId: (documentId: string | null) => void
   /** 本次直接输出选中的文档（来自 verbatim_completed / 结果回显） */
   verbatim: VerbatimInfo | null
   /** 本次任务自动写入的长期记忆（来自 task_completed 结果） */
   memoryUpdates: MemoryUpdates | null
-  activeTab: string
-  setActiveTab: (key: string) => void
   copied: boolean
+  /** 本次运行实际使用的检索范围标签（来自事件/结果，仅用于展示） */
+  scopeLabel: string | null
+}
+
+export interface TaskDraftValue {
+  /** 正在流式输出的章节号与已收到正文（writer_token） */
+  streamingChapter: number | null
+  streamingText: string
+}
+
+export interface TaskActionsValue {
   run: (
     overrideQuery?: string,
     scope?: TaskScope | null,
@@ -223,8 +241,6 @@ export interface TaskRunValue {
     outputMode?: OutputMode,
     verbatimDocumentId?: string | null,
   ) => Promise<void>
-  /** 本次运行实际使用的检索范围标签（来自事件/结果，仅用于展示） */
-  scopeLabel: string | null
   /** 从断点继续（同一任务） */
   resume: (taskId: string) => Promise<void>
   /** 用原任务内容重新生成（新任务） */
@@ -239,7 +255,18 @@ export interface TaskRunValue {
   download: () => void
 }
 
-const TaskRunContext = createContext<TaskRunValue | null>(null)
+/** 兼容旧调用点：合并五个上下文。新代码请按需使用下面的细分 hook。 */
+export type TaskRunValue = TaskListValue &
+  TaskFormValue &
+  TaskDraftValue &
+  TaskRunStateValue &
+  TaskActionsValue
+
+const TaskListContext = createContext<TaskListValue | null>(null)
+const TaskFormContext = createContext<TaskFormValue | null>(null)
+const TaskRunStateContext = createContext<TaskRunStateValue | null>(null)
+const TaskDraftContext = createContext<TaskDraftValue | null>(null)
+const TaskActionsContext = createContext<TaskActionsValue | null>(null)
 
 /**
  * 任务运行状态提升到 App 层：
@@ -272,6 +299,8 @@ export function TaskRunProvider({ children }: { children: ReactNode }) {
   const [writingBudget, setWritingBudget] = useState<WritingBudget | null>(null)
   const [outline, setOutline] = useState<string[]>([])
   const [chapters, setChapters] = useState<Record<number, ChapterState>>({})
+  const [streamingChapter, setStreamingChapter] = useState<number | null>(null)
+  const [streamingText, setStreamingText] = useState('')
   const [validation, setValidation] = useState<Validation | null>(null)
   const [replans, setReplans] = useState(0)
   const [sources, setSources] = useState<Source[]>([])
@@ -619,6 +648,8 @@ export function TaskRunProvider({ children }: { children: ReactNode }) {
       if (event.event === 'task_failed') {
         pushLog('失败', event.message, 'error')
         setNodes((prev) => markRunningAsError(prev))
+        setStreamingChapter(null)
+        setStreamingText('')
         setError(event.message)
         finishDuration()
         return
@@ -627,6 +658,8 @@ export function TaskRunProvider({ children }: { children: ReactNode }) {
       if (event.event === 'task_cancelled') {
         pushLog('终止', event.message || '任务已被终止', 'warn')
         setNodes((prev) => markRunningAsError(prev))
+        setStreamingChapter(null)
+        setStreamingText('')
         setAborted(true)
         finishDuration()
         return
@@ -634,6 +667,8 @@ export function TaskRunProvider({ children }: { children: ReactNode }) {
 
       if (event.event === 'task_completed') {
         pushLog('完成', '任务完成')
+        setStreamingChapter(null)
+        setStreamingText('')
         setNodes({
           answer: 'finish',
           planner: 'finish',
@@ -754,7 +789,18 @@ export function TaskRunProvider({ children }: { children: ReactNode }) {
       }
       if (event.event === 'writer_started') {
         const n = chapterNumber(event.step)
-        if (n !== null) updateChapter(n, { writing: true })
+        if (n !== null) {
+          updateChapter(n, { writing: true })
+          setStreamingChapter(n)
+          setStreamingText('')
+        }
+      }
+      if (event.event === 'writer_token') {
+        if (event.text) {
+          const n = chapterNumber(event.step)
+          if (n !== null) setStreamingChapter(n)
+          setStreamingText((prev) => prev + event.text)
+        }
       }
       if (event.event === 'writer_completed') {
         const n = chapterNumber(event.step)
@@ -768,6 +814,8 @@ export function TaskRunProvider({ children }: { children: ReactNode }) {
             return { ...prev, [n]: { ...current, written: current.written + 1, writing: false } }
           })
         }
+        setStreamingChapter(null)
+        setStreamingText('')
       }
       if (event.event === 'validator_completed' && event.target?.startsWith('chapter_')) {
         const n = chapterNumber(event.target)
@@ -825,6 +873,8 @@ export function TaskRunProvider({ children }: { children: ReactNode }) {
     setWritingBudget(null)
     setOutline([])
     setChapters({})
+    setStreamingChapter(null)
+    setStreamingText('')
     setValidation(null)
     setReplans(0)
     setSources([])
@@ -1095,113 +1145,278 @@ export function TaskRunProvider({ children }: { children: ReactNode }) {
       }
     }
     let timer: number | null = null
+    const clearTimer = () => {
+      if (timer !== null) {
+        window.clearTimeout(timer)
+        timer = null
+      }
+    }
     const schedule = () => {
       if (stopped) return
+      clearTimer()
+      // 标签页在后台时不轮询：定时器空转既耗电也占后端
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return
       const delay = runningTasksRef.current.length > 0 ? RUNNING_POLL_MS : IDLE_POLL_MS
       timer = window.setTimeout(() => {
+        timer = null
         void load(false).then(schedule)
       }, delay)
+    }
+    const handleVisibility = () => {
+      if (stopped) return
+      clearTimer()
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return
+      // 回到前台立即补一次，而不是等下一个空闲轮询周期
+      void load(false).then(schedule)
+    }
+    if (typeof document !== 'undefined') {
+      document.addEventListener('visibilitychange', handleVisibility)
     }
     void load(true).then(() => {
       if (!stopped) schedule()
     })
     return () => {
       stopped = true
-      if (timer !== null) window.clearTimeout(timer)
+      clearTimer()
+      if (typeof document !== 'undefined') {
+        document.removeEventListener('visibilitychange', handleVisibility)
+      }
       // 卸载（应用关闭 / 测试清理）：断开订阅，但后端任务继续执行
       observeRef.current?.abort()
       observeRef.current = null
     }
   }, [applyTaskList, attachTask])
 
-  const chapterList: ChapterView[] = outline.map((title, index) => {
-    const state = chapters[index + 1]
-    return {
-      index: index + 1,
-      title,
-      written: state?.written ?? 0,
-      writing: state?.writing ?? false,
-      validation: state?.validation ?? 'pending',
-    }
-  })
+  const chapterList = useMemo<ChapterView[]>(
+    () =>
+      outline.map((title, index) => {
+        const state = chapters[index + 1]
+        return {
+          index: index + 1,
+          title,
+          written: state?.written ?? 0,
+          writing: state?.writing ?? false,
+          validation: state?.validation ?? 'pending',
+        }
+      }),
+    [chapters, outline],
+  )
 
-  const writtenChapters = chapterList.filter((chapter) => chapter.written > 0).length
-  const failedCount = chapterList.filter((chapter) => chapter.validation === 'failed').length
-  const passedCount = chapterList.filter((chapter) => chapter.validation === 'passed').length
+  const writtenChapters = useMemo(
+    () => chapterList.filter((chapter) => chapter.written > 0).length,
+    [chapterList],
+  )
+  const failedCount = useMemo(
+    () => chapterList.filter((chapter) => chapter.validation === 'failed').length,
+    [chapterList],
+  )
+  const passedCount = useMemo(
+    () => chapterList.filter((chapter) => chapter.validation === 'passed').length,
+    [chapterList],
+  )
+  const dismissError = useCallback(() => setError(null), [])
 
-  const value: TaskRunValue = {
-    query,
-    setQuery,
-    running,
-    runningTasks,
-    finishedTasks,
-    ackFinished: acknowledgeTask,
-    ackAllFinished: acknowledgeAllFinished,
-    pillSettings,
-    updatePillSettings,
-    clearAcknowledged,
-    tasksVersion,
-    hasStarted,
-    aborted,
-    error,
-    dismissError: () => setError(null),
-    taskId,
-    startedAt,
-    duration,
-    round,
-    log,
-    nodes,
-    plannerNotes,
-    skillNotes,
-    chapterNotes,
-    chapterList,
-    writtenChapters,
-    retrievalSkipped,
-    plan,
-    writingBudget,
-    outline,
-    sources,
-    validation,
-    finalAnswer,
-    retrievedCount,
-    usage,
-    replans,
-    failedCount,
-    passedCount,
-    mode,
-    profile,
-    depth,
-    setDepth,
-    useSkills,
-    setUseSkills,
-    outputMode,
-    setOutputMode,
-    verbatimDocumentId,
-    setVerbatimDocumentId,
-    verbatim,
-    memoryUpdates,
-    activeTab,
-    setActiveTab,
-    copied,
-    run,
-    scopeLabel,
-    resume,
-    rerun,
-    selectTask,
-    cancelRunning,
-    abort,
-    clear,
-    copy,
-    download,
-  }
+  const listValue = useMemo<TaskListValue>(
+    () => ({
+      running,
+      taskId,
+      runningTasks,
+      finishedTasks,
+      ackFinished: acknowledgeTask,
+      ackAllFinished: acknowledgeAllFinished,
+      pillSettings,
+      updatePillSettings,
+      clearAcknowledged,
+      tasksVersion,
+    }),
+    [
+      acknowledgeAllFinished,
+      acknowledgeTask,
+      clearAcknowledged,
+      finishedTasks,
+      pillSettings,
+      running,
+      runningTasks,
+      taskId,
+      tasksVersion,
+      updatePillSettings,
+    ],
+  )
 
-  return <TaskRunContext.Provider value={value}>{children}</TaskRunContext.Provider>
+  const formValue = useMemo<TaskFormValue>(
+    () => ({
+      query,
+      setQuery,
+      depth,
+      setDepth,
+      useSkills,
+      setUseSkills,
+      outputMode,
+      setOutputMode,
+      verbatimDocumentId,
+      setVerbatimDocumentId,
+      activeTab,
+      setActiveTab,
+    }),
+    [
+      activeTab,
+      depth,
+      outputMode,
+      query,
+      setActiveTab,
+      setDepth,
+      setOutputMode,
+      setQuery,
+      setUseSkills,
+      setVerbatimDocumentId,
+      useSkills,
+      verbatimDocumentId,
+    ],
+  )
+
+  const draftValue = useMemo<TaskDraftValue>(
+    () => ({ streamingChapter, streamingText }),
+    [streamingChapter, streamingText],
+  )
+
+  const stateValue = useMemo<TaskRunStateValue>(
+    () => ({
+      hasStarted,
+      aborted,
+      error,
+      dismissError,
+      startedAt,
+      duration,
+      round,
+      log,
+      nodes,
+      plannerNotes,
+      skillNotes,
+      chapterNotes,
+      chapterList,
+      writtenChapters,
+      retrievalSkipped,
+      plan,
+      writingBudget,
+      outline,
+      sources,
+      validation,
+      finalAnswer,
+      retrievedCount,
+      usage,
+      replans,
+      failedCount,
+      passedCount,
+      mode,
+      profile,
+      verbatim,
+      memoryUpdates,
+      copied,
+      scopeLabel,
+    }),
+    [
+      aborted,
+      chapterList,
+      chapterNotes,
+      copied,
+      dismissError,
+      duration,
+      error,
+      failedCount,
+      finalAnswer,
+      hasStarted,
+      log,
+      memoryUpdates,
+      mode,
+      nodes,
+      outline,
+      passedCount,
+      plan,
+      plannerNotes,
+      profile,
+      replans,
+      retrievalSkipped,
+      retrievedCount,
+      round,
+      scopeLabel,
+      skillNotes,
+      sources,
+      startedAt,
+      usage,
+      validation,
+      verbatim,
+      writingBudget,
+      writtenChapters,
+    ],
+  )
+
+  const actionsValue = useMemo<TaskActionsValue>(
+    () => ({
+      run,
+      resume,
+      rerun,
+      selectTask,
+      cancelRunning,
+      abort,
+      clear,
+      copy,
+      download,
+    }),
+    [abort, clear, copy, download, rerun, resume, run, selectTask, cancelRunning],
+  )
+
+  return (
+    <TaskListContext.Provider value={listValue}>
+      <TaskFormContext.Provider value={formValue}>
+        <TaskActionsContext.Provider value={actionsValue}>
+          <TaskDraftContext.Provider value={draftValue}>
+            <TaskRunStateContext.Provider value={stateValue}>
+              {children}
+            </TaskRunStateContext.Provider>
+          </TaskDraftContext.Provider>
+        </TaskActionsContext.Provider>
+      </TaskFormContext.Provider>
+    </TaskListContext.Provider>
+  )
 }
 
-export function useTaskRun(): TaskRunValue {
-  const context = useContext(TaskRunContext)
-  if (context === null) {
-    throw new Error('useTaskRun 必须在 TaskRunProvider 内部使用')
+function useRequiredContext<T>(context: Context<T | null>, name: string): T {
+  const value = useContext(context)
+  if (value === null) {
+    throw new Error(`${name} 必须在 TaskRunProvider 内部使用`)
   }
-  return context
+  return value
+}
+
+export function useTaskList(): TaskListValue {
+  return useRequiredContext(TaskListContext, 'useTaskList')
+}
+
+export function useTaskForm(): TaskFormValue {
+  return useRequiredContext(TaskFormContext, 'useTaskForm')
+}
+
+export function useTaskDraft(): TaskDraftValue {
+  return useRequiredContext(TaskDraftContext, 'useTaskDraft')
+}
+
+export function useTaskRunState(): TaskRunStateValue {
+  return useRequiredContext(TaskRunStateContext, 'useTaskRunState')
+}
+
+export function useTaskActions(): TaskActionsValue {
+  return useRequiredContext(TaskActionsContext, 'useTaskActions')
+}
+
+/** 兼容旧调用点：合并四个上下文。新代码请按需使用细分 hook，减少无关重渲染。 */
+export function useTaskRun(): TaskRunValue {
+  const list = useTaskList()
+  const form = useTaskForm()
+  const draft = useTaskDraft()
+  const state = useTaskRunState()
+  const actions = useTaskActions()
+  return useMemo<TaskRunValue>(
+    () => ({ ...list, ...form, ...draft, ...state, ...actions }),
+    [actions, draft, form, list, state],
+  )
 }

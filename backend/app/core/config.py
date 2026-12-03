@@ -177,11 +177,17 @@ class Settings(BaseSettings):
     embedding_batch_size: int = 32
     # bge 中文模型建议仅对查询加指令前缀（文档侧不加）
     embedding_query_instruction: str = "为这个句子生成表示以用于检索相关文章："
+    # 启动后在后台线程预热 Embedding 模型：首次检索 / 上传不必再等模型加载。
+    # 测试环境关闭，避免每个用例加载真实模型。
+    embedding_warmup: bool = True
 
     # --- RAG ---
     chunk_size: int = 800
     chunk_overlap: int = 150
     retrieval_top_k: int = 5
+    # 检索结果缓存：同一 query + 范围 + 版本在 TTL 内复用；0 表示关闭
+    retrieval_cache_ttl_seconds: float = 60.0
+    retrieval_cache_max_entries: int = 64
     chroma_dir: Path = _REPO_ROOT / "data" / "chroma"
     chroma_collection: str = "personal_kb"
     documents_dir: Path = _REPO_ROOT / "data" / "documents"

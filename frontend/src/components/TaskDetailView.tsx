@@ -24,7 +24,7 @@ import { useCallback, useEffect, useState } from 'react'
 
 import { ApiError, getTask, getTaskState } from '../services/api'
 import { useNav } from '../state/nav'
-import { useTaskRun } from '../state/taskRun'
+import { useTaskActions, useTaskList } from '../state/taskRun'
 import type { TaskDetail, TaskState } from '../types/api'
 import { downloadMarkdown } from '../utils/download'
 import {
@@ -101,7 +101,8 @@ export default function TaskDetailView({ taskId }: { taskId: string }) {
   const { message } = App.useApp()
   const { back } = useViewStack()
   const { navigate } = useNav()
-  const { resume, rerun, selectTask, ackFinished } = useTaskRun()
+  const { resume, rerun, selectTask } = useTaskActions()
+  const { ackFinished } = useTaskList()
   const [detail, setDetail] = useState<TaskDetail | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)

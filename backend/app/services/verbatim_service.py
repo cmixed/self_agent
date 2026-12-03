@@ -14,6 +14,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 import unicodedata
 from collections.abc import Callable, Sequence
@@ -410,9 +411,9 @@ class VerbatimService:
         if not query.strip() or self._rag_tool_provider is None:
             return []
         try:
-            hits = await self._rag_tool_provider().search(
-                query, top_k=MAX_SELECTION_CANDIDATES, document_ids=scope_ids
-            )
+            # RAG Tool 构造可能触发 Embedding 模型加载：放到线程里，避免阻塞事件循环
+            tool = await asyncio.to_thread(self._rag_tool_provider)
+            hits = await tool.search(query, top_k=MAX_SELECTION_CANDIDATES, document_ids=scope_ids)
         except Exception as exc:  # 检索失败不等于原文不可用（指定文档路径不经过这里）
             logger.warning(
                 "原文选择检索失败",

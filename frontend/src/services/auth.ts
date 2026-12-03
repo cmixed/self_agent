@@ -6,6 +6,8 @@
  * - 不依赖 api.ts，避免循环引用（API_BASE 在此重复定义）。
  */
 
+import { invalidateResources } from './resourceCache'
+
 const API_BASE = '/api'
 const TOKEN_KEY = 'kb-agent.auth.token'
 const USER_KEY = 'kb-agent.auth.user'
@@ -73,6 +75,8 @@ export function clearSession() {
   } catch {
     // 忽略
   }
+  // 退出 / 令牌失效时清空跨页面资源缓存，避免下一个账号读到上一个账号的列表
+  invalidateResources()
 }
 
 async function toError(response: Response): Promise<Error> {
@@ -203,10 +207,13 @@ export async function updateMember(
   userId: string,
   payload: { display_name?: string; email?: string; role?: string; status?: string },
 ): Promise<Member> {
-  return requestJson<Member>(`/members/${encodeURIComponent(userId)}`, {
+  const member = await requestJson<Member>(`/members/${encodeURIComponent(userId)}`, {
     method: 'PATCH',
     body: JSON.stringify(payload),
   })
+  // 角色 / 状态变化会影响知识库访问能力，清掉列表缓存
+  invalidateResources()
+  return member
 }
 
 export async function resetMemberPassword(userId: string, newPassword: string): Promise<void> {

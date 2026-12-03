@@ -3,9 +3,11 @@ import { SearchOutlined } from '@ant-design/icons'
 import { useEffect, useMemo, useState } from 'react'
 
 import { PAGE_LABELS, PAGE_ORDER, formatHotkey, hotkeysFor } from '../hotkeys'
+import { prefetchPage } from '../pages/preload'
 import { getCachedUser } from '../services/auth'
 import { listKnowledgeBases } from '../services/api'
 import { useNav } from '../state/nav'
+import type { PageKey } from '../state/nav'
 import { useShortcuts } from '../state/shortcuts'
 import { useViewStack } from './ViewStack'
 import type { KnowledgeBase } from '../types/api'
@@ -15,6 +17,8 @@ interface SearchItem {
   title: string
   subtitle: string
   kind: 'page' | 'shortcut' | 'kb'
+  /** 页面结果携带目标页 key，hover 时预热对应 chunk */
+  pageKey?: PageKey
   execute: () => void
 }
 
@@ -58,6 +62,7 @@ export default function QuickSearch() {
         title: PAGE_LABELS[key],
         subtitle: '页面',
         kind: 'page',
+        pageKey: key,
         execute: () => {
           closeAll()
           navigate(key)
@@ -144,7 +149,14 @@ export default function QuickSearch() {
               type="button"
               key={item.id}
               className={`quick-search__item${index === active ? ' is-active' : ''}`}
-              onMouseEnter={() => setActive(index)}
+              onMouseEnter={() => {
+                setActive(index)
+                if (item.pageKey) prefetchPage(item.pageKey)
+              }}
+              onFocus={() => {
+                setActive(index)
+                if (item.pageKey) prefetchPage(item.pageKey)
+              }}
               onClick={() => choose(item)}
             >
               <span className={`quick-search__kind is-${item.kind}`}>

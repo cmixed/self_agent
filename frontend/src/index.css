@@ -2312,6 +2312,33 @@ html[data-theme='dark'] body {
   color: var(--ant-color-text-tertiary);
 }
 
+/* 流式草稿：章节 token 实时预览，限制高度避免把侧栏撑长 */
+.ws-live-draft {
+  margin-top: var(--ws-space-3);
+  padding: var(--ws-space-2) var(--ws-space-3);
+  border: 1px solid var(--ant-color-border-secondary);
+  border-radius: var(--ws-radius);
+  background: color-mix(in srgb, var(--ant-color-bg-container) 55%, transparent);
+}
+
+.ws-live-draft__head {
+  margin-bottom: 4px;
+  font-size: var(--ws-font-caption);
+  color: var(--ant-color-text-tertiary);
+}
+
+.ws-live-draft__body {
+  max-height: 180px;
+  margin: 0;
+  overflow: auto;
+  color: var(--ant-color-text);
+  font-family: inherit;
+  font-size: var(--ws-font-secondary);
+  line-height: var(--ws-lh-body);
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
 /* 检索到的资料：文档卡片 */
 .source-list {
   list-style: none;

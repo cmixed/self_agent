@@ -8,7 +8,7 @@ Agent / 业务代码只允许依赖本模块的接口（``LLMProvider``），不
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from typing import Literal, TypeVar
 
 from pydantic import BaseModel, Field, ValidationError
@@ -126,6 +126,30 @@ class LLMProvider(ABC):
     @abstractmethod
     async def aclose(self) -> None:
         """释放底层资源（HTTP 连接等）。"""
+
+    async def chat_stream(
+        self,
+        messages: Sequence[ChatMessage],
+        *,
+        on_delta: Callable[[str], None],
+        temperature: float = 0.7,
+        max_tokens: int | None = None,
+        json_mode: bool = False,
+    ) -> LLMResponse:
+        """流式对话；不支持流式的 Provider 退回 ``chat`` 并一次性交付全文。
+
+        ``on_delta`` 只接收正文增量，不包含思考内容。返回的 ``LLMResponse``
+        仍是完整内容，调用方可以按原方式保存 / 校验。
+        """
+        response = await self.chat(
+            messages,
+            temperature=temperature,
+            max_tokens=max_tokens,
+            json_mode=json_mode,
+        )
+        if response.content:
+            on_delta(response.content)
+        return response
 
     async def chat_structured(
         self,

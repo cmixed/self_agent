@@ -35,6 +35,7 @@ import ErrorNotice from '../components/ErrorNotice'
 import PageContainer from '../components/PageContainer'
 import PageTabs from '../components/PageTabs'
 import { useViewStack } from '../components/ViewStack'
+import { prefetchOverlay } from '../pages/preload'
 import {
   ApiError,
   confirmSkillImport,
@@ -579,6 +580,7 @@ export default function SkillsPage() {
                 className={`entity-card entity-card--clickable${
                   skill.enabled ? '' : ' entity-card--disabled'
                 }`}
+                onMouseEnter={() => prefetchOverlay('skill')}
                 onClick={() => openSkill(skill)}
               >
                 <div className="entity-card__head">

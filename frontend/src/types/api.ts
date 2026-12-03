@@ -699,6 +699,8 @@ export interface TaskEvent {
   error_type?: string
   /** 内容被输出长度上限截断（outline / writer 事件） */
   truncated?: boolean
+  /** writer_token：流式正文增量 */
+  text?: string
   /** 断点续跑：task_resumed 事件 */
   resumed?: boolean
   /** 本次检索范围（task_resumed 快照 / 结果回显） */

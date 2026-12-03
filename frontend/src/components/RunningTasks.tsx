@@ -4,7 +4,7 @@ import type { MenuProps } from 'antd'
 import { useEffect, useMemo, useState } from 'react'
 
 import { useNav } from '../state/nav'
-import { useTaskRun } from '../state/taskRun'
+import { useTaskActions, useTaskList } from '../state/taskRun'
 import type { TaskSummary } from '../types/api'
 import { formatDateTime, formatDuration, taskDurationSeconds } from '../utils/format'
 import {
@@ -152,15 +152,8 @@ function Capsule({ task, now, active, onOpen, onCancel, onDismiss }: CapsuleProp
  * 任务执行归属后端，dock 只是观察与管理入口，支持同时多个任务。
  */
 export default function RunningTasks() {
-  const {
-    runningTasks,
-    finishedTasks,
-    taskId,
-    selectTask,
-    cancelRunning,
-    ackFinished,
-    ackAllFinished,
-  } = useTaskRun()
+  const { runningTasks, finishedTasks, ackFinished, ackAllFinished, taskId } = useTaskList()
+  const { selectTask, cancelRunning } = useTaskActions()
   const { navigate } = useNav()
   const { closeAll } = useViewStack()
   const { message } = App.useApp()

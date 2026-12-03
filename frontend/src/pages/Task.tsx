@@ -60,7 +60,13 @@ import { listCategories, listDocuments, listTasks } from '../services/api'
 import { useElapsedSeconds } from '../hooks/useElapsedSeconds'
 import { usePresets } from '../hooks/usePresets'
 import { useNav } from '../state/nav'
-import { useTaskRun } from '../state/taskRun'
+import {
+  useTaskActions,
+  useTaskDraft,
+  useTaskForm,
+  useTaskList,
+  useTaskRunState,
+} from '../state/taskRun'
 import type {
   CategoryInfo,
   DocumentInfo,
@@ -161,18 +167,39 @@ const STEP_TYPE_LABEL = (type: string) =>
     } as Record<string, string>
   )[type] ?? type
 
+/** 当前章节的流式正文：只在工作台活跃时挂载，隐藏页不跟着 token 重渲染。 */
+function LiveDraft() {
+  const { streamingChapter, streamingText } = useTaskDraft()
+  if (!streamingText) return null
+  return (
+    <div className="ws-live-draft" aria-live="polite">
+      <div className="ws-live-draft__head">正在生成第 {streamingChapter ?? '—'} 章</div>
+      <pre className="ws-live-draft__body">{streamingText}</pre>
+    </div>
+  )
+}
+
 export default function TaskPage() {
   const { navigate } = useNav()
   const { message } = App.useApp()
+  const { running, taskId, tasksVersion } = useTaskList()
   const {
     query,
     setQuery,
-    running,
+    depth,
+    setDepth,
+    useSkills,
+    setUseSkills,
+    outputMode,
+    setOutputMode,
+    verbatimDocumentId,
+    setVerbatimDocumentId,
+  } = useTaskForm()
+  const {
     hasStarted,
     aborted,
     error,
     dismissError,
-    taskId,
     startedAt,
     duration,
     round,
@@ -198,26 +225,11 @@ export default function TaskPage() {
     passedCount,
     mode,
     profile,
-    depth,
-    setDepth,
-    useSkills,
-    setUseSkills,
-    outputMode,
-    setOutputMode,
-    verbatimDocumentId,
-    setVerbatimDocumentId,
     verbatim,
     memoryUpdates,
     copied,
-    run: startRun,
-    abort,
-    clear,
-    copy,
-    download,
-    tasksVersion,
-    selectTask,
-    rerun,
-  } = useTaskRun()
+  } = useTaskRunState()
+  const { run: startRun, abort, clear, copy, download, selectTask, rerun } = useTaskActions()
 
   // 已用时只在工作台内部计时：Provider 不再每秒重渲染整棵树；
   // 页面被隐藏时暂停，回来时立即对齐
@@ -321,9 +333,10 @@ export default function TaskPage() {
     saveTaskOptions({ depth, useSkills, retrievalMode, scope })
   }, [depth, optionMemory.remember, retrievalMode, scope, useSkills])
 
-  // 最近任务：任务状态变化（tasksVersion）时自动刷新，无需手动刷新页面
+  // 最近任务：任务状态变化（tasksVersion）时自动刷新；隐藏页跳过，回来时由
+  // usePageActivated 递增 envVersion 补一次
   useEffect(() => {
-    if (hasStarted) return
+    if (hasStarted || !pageActive) return
     let cancelled = false
     listTasks(8, undefined, outputMode)
       .then((tasks) => {
@@ -339,7 +352,7 @@ export default function TaskPage() {
     return () => {
       cancelled = true
     }
-  }, [envVersion, hasStarted, outputMode, tasksVersion])
+  }, [envVersion, hasStarted, outputMode, pageActive, tasksVersion])
 
   // 结果出现后定位（含从其它页面切回来的情况）
   useEffect(() => {
@@ -1452,6 +1465,7 @@ export default function TaskPage() {
                     ))}
                   </ul>
                 ) : null}
+                {pageActive ? <LiveDraft /> : null}
               </div>
             </div>
           </Card>

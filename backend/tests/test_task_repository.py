@@ -31,6 +31,23 @@ async def test_schema_is_idempotent(tmp_path: Path) -> None:
     assert {"users", "user_preferences", "tasks", "task_runs", "memories"} <= tables
 
 
+async def test_sqlite_uses_wal_and_latest_attempt_index(tmp_path: Path) -> None:
+    database = SqliteDatabase(tmp_path / "app.db")
+    database.initialize()
+
+    with database.connect() as connection:
+        journal = connection.execute("PRAGMA journal_mode").fetchone()[0]
+        indexes = {
+            row["name"]
+            for row in connection.execute(
+                "SELECT name FROM sqlite_master WHERE type = 'index'"
+            ).fetchall()
+        }
+
+    assert str(journal).lower() == "wal"
+    assert "idx_task_runs_task_attempt" in indexes
+
+
 async def test_start_and_finish_run(repository: TaskRepository) -> None:
     await repository.start_run(task_id="t1", user_id="u1", query="写一篇综述")
 

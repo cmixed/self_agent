@@ -50,6 +50,8 @@ class ChromaStore:
         # 文档列表缓存：知识库页 / 分类页会反复调用，而它需要全量扫 chunk 元数据。
         # 仅在首次读取后缓存，上传 / 删除文档时失效（见 add_chunks / delete_document）。
         self._documents_cache: list[dict[str, Any]] | None = None
+        # 检索缓存版本：任何写入都自增，让 Retriever 的查询缓存整体失效
+        self._version = 0
         self._collection_name = collection_name
         self._client = chromadb.PersistentClient(
             path=str(persist_dir),
@@ -68,6 +70,11 @@ class ChromaStore:
             },
         )
         self._verify_signature(embedding_signature)
+
+    @property
+    def version(self) -> int:
+        """写入版本号：文档新增 / 删除 / 元数据更新时自增，用于失效查询缓存。"""
+        return self._version
 
     def _verify_signature(self, embedding_signature: dict[str, Any]) -> None:
         """校验 embedding 配置是否与集合一致。
@@ -176,6 +183,7 @@ class ChromaStore:
         embeddings: Sequence[Sequence[float]],
     ) -> None:
         self._documents_cache = None
+        self._version += 1
         for start in range(0, len(ids), _ADD_BATCH_SIZE):
             stop = start + _ADD_BATCH_SIZE
             self._collection.add(
@@ -190,6 +198,7 @@ class ChromaStore:
 
         返回受影响的切片数；文档不存在时返回 0。
         """
+        self._version += 1
         result = self._collection.get(where={"document_id": document_id}, include=["metadatas"])
         ids = list(result.get("ids") or [])
         if not ids:
@@ -205,6 +214,7 @@ class ChromaStore:
 
     def delete_document(self, document_id: str) -> None:
         self._documents_cache = None
+        self._version += 1
         self._collection.delete(where={"document_id": document_id})
 
     def list_documents(self) -> list[dict[str, Any]]:

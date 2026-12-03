@@ -32,6 +32,7 @@ from app.core.limits import (
 from app.core.logging import get_logger
 from app.core.task_registry import TaskRegistry, get_task_registry
 from app.llm.base import LLMError, LLMProvider
+from app.llm.streaming import TokenSink, capture_tokens
 from app.llm.usage import UsageCollector, UsageTrackingProvider, collect_usage
 from app.memory.repository import TaskRepository
 from app.models.state import (
@@ -856,124 +857,206 @@ class TaskService:
     ) -> AsyncIterator[dict[str, Any]]:
         """执行/续跑图并按 §19 产出事件；错误转为 ``task_failed``，不向外抛。"""
         final_state: AgentState = graph_input if graph_input is not None else AgentState()
+        queue: asyncio.Queue[tuple[str, Any]] = asyncio.Queue()
+        loop = asyncio.get_running_loop()
+        pending_tokens: list[str] = []
+        pending_chars = 0
+        flush_handle: asyncio.TimerHandle | None = None
+
+        def flush_token_buffer() -> None:
+            nonlocal flush_handle, pending_chars
+            if flush_handle is not None:
+                flush_handle.cancel()
+                flush_handle = None
+            if not pending_tokens:
+                return
+            text = "".join(pending_tokens)
+            pending_tokens.clear()
+            pending_chars = 0
+            queue.put_nowait(("token", text))
+
+        def push_token(text: str) -> None:
+            nonlocal pending_chars, flush_handle
+            if not text:
+                return
+            pending_tokens.append(text)
+            pending_chars += len(text)
+            if pending_chars >= 80:
+                flush_token_buffer()
+            elif flush_handle is None:
+                # 合并 50ms 内的小增量，避免每个 token 都触发一次 SSE / React 更新
+                flush_handle = loop.call_later(0.05, flush_token_buffer)
+
+        async def produce_graph_events() -> None:
+            try:
+                async for graph_event in self._graph.astream_events(
+                    graph_input, version="v2", config=self._config_for(run_id)
+                ):
+                    await queue.put(("graph", graph_event))
+            except BaseException as exc:  # noqa: BLE001 - 原样交给消费端分类
+                await queue.put(("error", exc))
+            finally:
+                await queue.put(("done", None))
+
+        current_chapter: int | None = None
+        producer: asyncio.Task[None] | None = None
         try:
-            async for event in self._graph.astream_events(
-                graph_input, version="v2", config=self._config_for(run_id)
-            ):
-                name = event.get("name")
-                kind = event.get("event")
-
-                if name == "LangGraph" and kind == "on_chain_end":
-                    output = (event.get("data") or {}).get("output")
-                    if isinstance(output, dict):
-                        final_state = cast(AgentState, output)
-                    continue
-
-                if name == "skills":
-                    # 技能节点每次执行一个技能步骤：逐技能推送事件（§19 扩展）。
-                    # 无待执行技能时该节点是空转（拓扑上必经一次），不推送空事件。
-                    if kind == "on_chain_start":
-                        step = pending_skill_step((event.get("data") or {}).get("input") or {})
-                        if step is None:
+            with capture_tokens(TokenSink(push_token, flush_token_buffer)):
+                producer = asyncio.create_task(produce_graph_events())
+                try:
+                    while True:
+                        queue_kind, payload = await queue.get()
+                        if queue_kind == "done":
+                            break
+                        if queue_kind == "error":
+                            if isinstance(payload, BaseException):
+                                raise payload
+                            raise RuntimeError("图执行失败")
+                        if queue_kind == "token":
+                            if current_chapter is not None:
+                                yield _event(
+                                    run_id,
+                                    "writer_token",
+                                    status="running",
+                                    message=f"正在生成第 {current_chapter} 章正文",
+                                    step=f"chapter_{current_chapter}",
+                                    text=payload,
+                                )
                             continue
-                        skill_id = str(step.get("skill_id") or "")
-                        yield _event(
-                            run_id,
-                            "skill_started",
-                            status="running",
-                            message=f"正在应用技能「{self._skill_name(skill_id)}」",
-                            step=str(step.get("id")) if step else None,
-                            skill_id=skill_id,
-                            skill_name=self._skill_name(skill_id),
-                        )
-                    elif kind == "on_chain_end":
-                        output = (event.get("data") or {}).get("output") or {}
-                        outputs = output.get("skill_outputs") or []
-                        if not outputs:
+
+                        event = cast(dict[str, Any], payload)
+                        name = event.get("name")
+                        event_kind = event.get("event")
+
+                        if name == "LangGraph" and event_kind == "on_chain_end":
+                            output = (event.get("data") or {}).get("output")
+                            if isinstance(output, dict):
+                                final_state = cast(AgentState, output)
                             continue
-                        latest = outputs[-1]
-                        skill_id = str(latest.get("skill_id") or "")
-                        yield _event(
-                            run_id,
-                            "skill_completed",
-                            status="ok",
-                            message=(
-                                f"技能「{latest.get('skill_name') or self._skill_name(skill_id)}」"
-                                "执行完成"
-                            ),
-                            step=str(latest.get("step_id") or "") or None,
-                            skill_id=skill_id,
-                            skill_name=latest.get("skill_name") or self._skill_name(skill_id),
-                            summary=latest.get("summary") or "",
-                        )
-                    continue
 
-                if name not in _NODE_EVENTS:
-                    continue
+                        if name == "skills":
+                            # 技能节点每次执行一个技能步骤：逐技能推送事件（§19 扩展）。
+                            # 无待执行技能时该节点是空转（拓扑上必经一次），不推送空事件。
+                            if event_kind == "on_chain_start":
+                                step = pending_skill_step(
+                                    (event.get("data") or {}).get("input") or {}
+                                )
+                                if step is None:
+                                    continue
+                                skill_id = str(step.get("skill_id") or "")
+                                yield _event(
+                                    run_id,
+                                    "skill_started",
+                                    status="running",
+                                    message=f"正在应用技能「{self._skill_name(skill_id)}」",
+                                    step=str(step.get("id")) if step else None,
+                                    skill_id=skill_id,
+                                    skill_name=self._skill_name(skill_id),
+                                )
+                            elif event_kind == "on_chain_end":
+                                output = (event.get("data") or {}).get("output") or {}
+                                outputs = output.get("skill_outputs") or []
+                                if not outputs:
+                                    continue
+                                latest = outputs[-1]
+                                skill_id = str(latest.get("skill_id") or "")
+                                yield _event(
+                                    run_id,
+                                    "skill_completed",
+                                    status="ok",
+                                    message=(
+                                        "技能「"
+                                        f"{latest.get('skill_name') or self._skill_name(skill_id)}"
+                                        "」执行完成"
+                                    ),
+                                    step=str(latest.get("step_id") or "") or None,
+                                    skill_id=skill_id,
+                                    skill_name=latest.get("skill_name")
+                                    or self._skill_name(skill_id),
+                                    summary=latest.get("summary") or "",
+                                )
+                            continue
 
-                start_message, done_message = _NODE_EVENTS[name]
-                if kind == "on_chain_start":
-                    extra: dict[str, Any] = {}
-                    message = start_message
-                    if name == "writer":
-                        chapter = _chapter_index((event.get("data") or {}).get("input"))
-                        if chapter is not None:
-                            message = f"正在撰写第 {chapter} 章"
-                            extra["step"] = f"chapter_{chapter}"
-                    yield _event(
-                        run_id, f"{name}_started", status="running", message=message, **extra
-                    )
-                elif kind == "on_chain_end":
-                    payload: dict[str, Any] = {
-                        "step": name,
-                        "status": "ok",
-                        "message": done_message,
-                    }
-                    output = (event.get("data") or {}).get("output")
-                    if isinstance(output, dict):
-                        if name == "planner":
-                            payload["plan"] = output.get("plan")
-                        if name == "researcher":
-                            documents = output.get("retrieved_documents") or []
-                            payload["retrieved_count"] = len(documents)
-                            # 增量附带去重后的来源明细（与最终 result.sources 同源同编号），
-                            # 使前端在运行中即可展示「检索到的资料」。不修改既有字段。
-                            payload["sources"] = _sources(documents)
-                        if name == "outline":
-                            payload["outline"] = [
-                                section.get("title", "")
-                                for section in (output.get("outline") or [])
-                            ]
-                            if output.get("writing_budget"):
-                                payload["writing_budget"] = output["writing_budget"]
-                            # 章节被上限截断时，把说明并入完成消息（前端进度日志可见）
-                            for step_result in output.get("step_results") or []:
-                                step_summary = str(step_result.get("summary") or "")
-                                if "截断" in step_summary:
-                                    payload["message"] = step_summary
-                                    payload["truncated"] = True
-                        if name == "writer":
-                            payload["step"] = output.get("current_step") or name
-                            # 章节被输出长度上限截断时，让进度消息如实说明
-                            for step_result in output.get("step_results") or []:
-                                step_summary = str(step_result.get("summary") or "")
-                                if "截断" in step_summary:
-                                    payload["message"] = step_summary
-                                    payload["truncated"] = True
-                        if name == "validator":
-                            validation = output.get("validation_result") or {}
-                            payload["passed"] = bool(validation.get("passed"))
-                            payload["target"] = validation.get("target")
-                            payload["issues"] = validation.get("issues") or []
-                            payload["suggested_action"] = validation.get("suggested_action")
-                    yield _event(run_id, f"{name}_completed", **payload)
+                        if name not in _NODE_EVENTS:
+                            continue
 
-                    if name == "validator" and not payload.get("passed"):
-                        yield _retrying_event(
-                            run_id,
-                            validation=output if isinstance(output, dict) else {},
-                            max_retries=self._max_retries,
-                        )
+                        start_message, done_message = _NODE_EVENTS[name]
+                        if event_kind == "on_chain_start":
+                            extra: dict[str, Any] = {}
+                            message = start_message
+                            if name == "writer":
+                                chapter = _chapter_index((event.get("data") or {}).get("input"))
+                                current_chapter = chapter
+                                if chapter is not None:
+                                    message = f"正在撰写第 {chapter} 章"
+                                    extra["step"] = f"chapter_{chapter}"
+                            yield _event(
+                                run_id,
+                                f"{name}_started",
+                                status="running",
+                                message=message,
+                                **extra,
+                            )
+                        elif event_kind == "on_chain_end":
+                            if name == "writer":
+                                flush_token_buffer()
+                                current_chapter = None
+                            payload: dict[str, Any] = {
+                                "step": name,
+                                "status": "ok",
+                                "message": done_message,
+                            }
+                            output = (event.get("data") or {}).get("output")
+                            if isinstance(output, dict):
+                                if name == "planner":
+                                    payload["plan"] = output.get("plan")
+                                if name == "researcher":
+                                    documents = output.get("retrieved_documents") or []
+                                    payload["retrieved_count"] = len(documents)
+                                    # 增量附带去重后的来源明细（与最终 result.sources 同源同编号），
+                                    # 使前端在运行中即可展示「检索到的资料」。不修改既有字段。
+                                    payload["sources"] = _sources(documents)
+                                if name == "outline":
+                                    payload["outline"] = [
+                                        section.get("title", "")
+                                        for section in (output.get("outline") or [])
+                                    ]
+                                    if output.get("writing_budget"):
+                                        payload["writing_budget"] = output["writing_budget"]
+                                    # 章节被上限截断时，把说明并入完成消息（前端进度日志可见）
+                                    for step_result in output.get("step_results") or []:
+                                        step_summary = str(step_result.get("summary") or "")
+                                        if "截断" in step_summary:
+                                            payload["message"] = step_summary
+                                            payload["truncated"] = True
+                                if name == "writer":
+                                    payload["step"] = output.get("current_step") or name
+                                    # 章节被输出长度上限截断时，让进度消息如实说明
+                                    for step_result in output.get("step_results") or []:
+                                        step_summary = str(step_result.get("summary") or "")
+                                        if "截断" in step_summary:
+                                            payload["message"] = step_summary
+                                            payload["truncated"] = True
+                                if name == "validator":
+                                    validation = output.get("validation_result") or {}
+                                    payload["passed"] = bool(validation.get("passed"))
+                                    payload["target"] = validation.get("target")
+                                    payload["issues"] = validation.get("issues") or []
+                                    payload["suggested_action"] = validation.get("suggested_action")
+                            yield _event(run_id, f"{name}_completed", **payload)
+
+                            if name == "validator" and not payload.get("passed"):
+                                yield _retrying_event(
+                                    run_id,
+                                    validation=output if isinstance(output, dict) else {},
+                                    max_retries=self._max_retries,
+                                )
+                finally:
+                    flush_token_buffer()
+                    if producer is not None and not producer.done():
+                        producer.cancel()
+                        with contextlib.suppress(asyncio.CancelledError):
+                            await producer
         except LLMError as exc:
             _, detail = resolve_error(exc)
             await self._fail_run(run_id, exc)

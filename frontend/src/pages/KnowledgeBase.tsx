@@ -56,6 +56,7 @@ import ShareGraph from '../components/ShareGraph'
 import StatStrip from '../components/StatStrip'
 import { usePageRefresh } from '../hooks/usePageRefresh'
 import { useViewStack } from '../components/ViewStack'
+import { prefetchOverlay } from '../pages/preload'
 import {
   ApiError,
   confirmKnowledgeImport,
@@ -1022,6 +1023,11 @@ export default function KnowledgeBasePage() {
                         dataSource={filteredDocuments}
                         loading={loading || !detailReady}
                         rowSelection={rowSelection}
+                        onRow={(record) => ({
+                          onMouseEnter: () => {
+                            if (record.caps.read) prefetchOverlay('document')
+                          },
+                        })}
                         /* 不用 x:max-content：文件名会把表撑出横向滚动条，
                            让「操作」列跑到视野外；这里让文件名换行即可。 */
                         tableLayout="fixed"

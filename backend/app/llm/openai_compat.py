@@ -10,7 +10,8 @@ DeepSeek 与 GLM（智谱）都提供 OpenAI 兼容的 ``/chat/completions`` 接
 from __future__ import annotations
 
 import asyncio
-from collections.abc import Sequence
+import json
+from collections.abc import Callable, Sequence
 
 import httpx
 
@@ -18,6 +19,7 @@ from app.core.logging import get_logger
 from app.llm.base import (
     ChatMessage,
     LLMConfigError,
+    LLMError,
     LLMLocalInferenceError,
     LLMLocalServiceUnavailableError,
     LLMProvider,
@@ -131,6 +133,8 @@ class OpenAICompatProvider(LLMProvider):
         self.is_local = is_local
         # 部分自定义端点不支持 response_format：探测结果缓存到实例，避免每次多一次往返
         self._json_mode_supported: bool | None = None
+        # 流式响应未返回 usage 时只提示一次，避免每章刷日志
+        self._stream_usage_missing = False
         self._max_retries = max(0, max_retries)
         self._retry_backoff_seconds = retry_backoff_seconds
         self._client = httpx.AsyncClient(
@@ -280,6 +284,170 @@ class OpenAICompatProvider(LLMProvider):
 
         assert last_error is not None
         raise last_error
+
+    async def chat_stream(
+        self,
+        messages: Sequence[ChatMessage],
+        *,
+        on_delta: Callable[[str], None],
+        temperature: float = 0.7,
+        max_tokens: int | None = None,
+        json_mode: bool = False,
+    ) -> LLMResponse:
+        """流式对话；只把正文增量交给 ``on_delta``，思考内容不并入正文。
+
+        端点不支持流式时自动回退到非流式 ``chat``，仍保证完整响应与用量统计。
+        """
+        # JSON 模式逐 token 推送没有意义，直接走非流式
+        if json_mode:
+            response = await self.chat(
+                messages,
+                temperature=temperature,
+                max_tokens=max_tokens,
+                json_mode=True,
+            )
+            if response.content:
+                on_delta(response.content)
+            return response
+
+        payload = self._build_payload(
+            messages, temperature=temperature, max_tokens=max_tokens, json_mode=False
+        )
+        payload["stream"] = True
+        # OpenAI / DeepSeek 支持在最后一个 chunk 返回 usage；不支持时回退去掉
+        payload["stream_options"] = {"include_usage": True}
+        headers = {"Authorization": f"Bearer {self._api_key}"} if self._api_key else {}
+
+        last_error: LLMError | None = None
+        attempt = 0
+        while attempt <= self._max_retries:
+            content_parts: list[str] = []
+            usage: dict[str, int] = {}
+            finish_reason: str | None = None
+            model = self._model
+            emitted = False
+            try:
+                async with self._client.stream(
+                    "POST", self._chat_path, json=payload, headers=headers
+                ) as response:
+                    if response.status_code != 200:
+                        await response.aread()
+                        if (
+                            response.status_code == 400
+                            and "stream_options" in payload
+                            and _rejects_field(response, "stream_options")
+                        ):
+                            payload.pop("stream_options", None)
+                            logger.warning(
+                                "端点不支持 stream_options，已去掉后重试",
+                                extra={"node": self.display_name, "event": "stream_usage_fallback"},
+                            )
+                            continue
+                        if response.status_code == 400 and _rejects_field(response, "stream"):
+                            # 端点不支持流式：回退非流式，仍一次性交付全文
+                            fallback = await self.chat(
+                                messages,
+                                temperature=temperature,
+                                max_tokens=max_tokens,
+                                json_mode=False,
+                            )
+                            if fallback.content:
+                                on_delta(fallback.content)
+                            return fallback
+                        raise self._stream_http_error(response)
+
+                    content_type = response.headers.get("content-type", "")
+                    if "text/event-stream" not in content_type:
+                        # 端点忽略 stream 参数，直接返回 JSON：按非流式解析
+                        await response.aread()
+                        parsed = self._parse_response(response)
+                        if parsed.content:
+                            on_delta(parsed.content)
+                        return parsed
+
+                    async for line in response.aiter_lines():
+                        if not line or not line.startswith("data:"):
+                            continue
+                        data = line[len("data:") :].strip()
+                        if data == "[DONE]":
+                            break
+                        try:
+                            chunk = json.loads(data)
+                        except ValueError:
+                            continue
+                        if not isinstance(chunk, dict):
+                            continue
+                        if chunk.get("model"):
+                            model = str(chunk["model"])
+                        if chunk.get("usage"):
+                            usage = parse_usage(chunk["usage"])
+                        choices = chunk.get("choices") or []
+                        if not choices:
+                            continue
+                        choice = choices[0] if isinstance(choices[0], dict) else {}
+                        delta = choice.get("delta") or {}
+                        text = delta.get("content")
+                        if isinstance(text, str) and text:
+                            emitted = True
+                            content_parts.append(text)
+                            on_delta(text)
+                        reason = choice.get("finish_reason")
+                        if reason:
+                            finish_reason = str(reason)
+            except LLMError as exc:
+                if emitted:
+                    raise LLMUpstreamError(f"{self.display_name} 流式输出中断：{exc}") from exc
+                last_error = exc
+                if isinstance(exc, (LLMLocalInferenceError, LLMQuotaError)):
+                    raise
+            except httpx.TimeoutException as exc:
+                if emitted:
+                    raise LLMUpstreamError(f"{self.display_name} 流式输出超时") from exc
+                last_error = LLMTimeoutError(f"{self.display_name} 请求超时：{exc}")
+            except httpx.ConnectError as exc:
+                if self.is_local:
+                    raise self._local_unavailable(exc) from exc
+                if emitted:
+                    raise LLMUpstreamError(f"{self.display_name} 流式输出中断") from exc
+                last_error = LLMUpstreamError(f"{self.display_name} 网络异常：{exc}")
+            except httpx.HTTPError as exc:
+                if emitted:
+                    raise LLMUpstreamError(f"{self.display_name} 流式输出中断") from exc
+                last_error = LLMUpstreamError(f"{self.display_name} 网络异常：{exc}")
+            else:
+                if not usage and not self._stream_usage_missing:
+                    self._stream_usage_missing = True
+                    logger.warning(
+                        "流式响应未返回 usage，本次 token 用量可能被低估",
+                        extra={"node": self.display_name, "event": "stream_usage_missing"},
+                    )
+                return LLMResponse(
+                    content="".join(content_parts),
+                    model=model,
+                    usage=usage,
+                    finish_reason=finish_reason,
+                )
+
+            if attempt < self._max_retries:
+                await asyncio.sleep(self._retry_backoff_seconds * (2**attempt))
+            attempt += 1
+
+        assert last_error is not None
+        raise last_error
+
+    def _stream_http_error(self, response: httpx.Response) -> LLMError:
+        if response.status_code == 429:
+            if _is_quota_exhausted(response):
+                return LLMQuotaError(
+                    f"{self.display_name} 账户余额或配额不足，请充值或更换 Provider"
+                )
+            return LLMRateLimitError(f"{self.display_name} 触发限流（429）")
+        if response.status_code >= 500:
+            detail = self._describe_http_error(response)
+            if self.is_local:
+                return LLMLocalInferenceError(detail)
+            return LLMUpstreamError(f"{self.display_name} 服务异常（{response.status_code}）")
+        return LLMUpstreamError(self._describe_http_error(response))
 
     def _parse_response(self, response: httpx.Response) -> LLMResponse:
         try:

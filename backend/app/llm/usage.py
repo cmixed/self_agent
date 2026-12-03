@@ -25,7 +25,7 @@
 from __future__ import annotations
 
 import time
-from collections.abc import Iterator, Mapping, Sequence
+from collections.abc import Callable, Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from contextvars import ContextVar
 from typing import Any
@@ -186,6 +186,26 @@ class UsageTrackingProvider(LLMProvider):
         started = time.perf_counter()
         response = await self._inner.chat(
             messages,
+            temperature=temperature,
+            max_tokens=max_tokens,
+            json_mode=json_mode,
+        )
+        record_usage(response, time.perf_counter() - started)
+        return response
+
+    async def chat_stream(
+        self,
+        messages: Sequence[ChatMessage],
+        *,
+        on_delta: Callable[[str], None],
+        temperature: float = 0.7,
+        max_tokens: int | None = None,
+        json_mode: bool = False,
+    ) -> LLMResponse:
+        started = time.perf_counter()
+        response = await self._inner.chat_stream(
+            messages,
+            on_delta=on_delta,
             temperature=temperature,
             max_tokens=max_tokens,
             json_mode=json_mode,

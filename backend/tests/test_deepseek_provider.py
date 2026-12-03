@@ -186,3 +186,74 @@ async def test_finish_reason_none_when_upstream_omits_it() -> None:
         assert response.finish_reason is None
     finally:
         await provider.aclose()
+
+
+async def test_chat_stream_parses_deltas_usage_and_ignores_reasoning() -> None:
+    import json
+
+    deltas: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        payload = json.loads(request.content)
+        assert payload["stream"] is True
+        assert payload["stream_options"] == {"include_usage": True}
+        body = "\n".join(
+            [
+                'data: {"model":"deepseek-flash","choices":[{"delta":{"content":"你"}}]}',
+                'data: {"choices":[{"delta":{"reasoning_content":"思考内容"}}]}',
+                'data: {"choices":[{"delta":{"content":"好"},"finish_reason":"stop"}]}',
+                'data: {"choices":[],"usage":'
+                '{"prompt_tokens":1,"completion_tokens":2,"total_tokens":3}}',
+                "data: [DONE]",
+                "",
+            ]
+        )
+        return httpx.Response(200, text=body, headers={"content-type": "text/event-stream"})
+
+    provider = make_provider(handler)
+    try:
+        response = await provider.chat_stream(
+            [ChatMessage(role="user", content="写一章")],
+            on_delta=deltas.append,
+        )
+        assert "".join(deltas) == "你好"
+        assert response.content == "你好"
+        assert response.finish_reason == "stop"
+        assert response.usage["total_tokens"] == 3
+    finally:
+        await provider.aclose()
+
+
+async def test_chat_stream_removes_unsupported_stream_options() -> None:
+    import json
+
+    calls = {"n": 0}
+    deltas: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        calls["n"] += 1
+        payload = json.loads(request.content)
+        if calls["n"] == 1:
+            assert "stream_options" in payload
+            return httpx.Response(400, json={"error": "stream_options is not supported"})
+        assert "stream_options" not in payload
+        body = "\n".join(
+            [
+                'data: {"choices":[{"delta":{"content":"正文"},"finish_reason":"stop"}]}',
+                "data: [DONE]",
+                "",
+            ]
+        )
+        return httpx.Response(200, text=body, headers={"content-type": "text/event-stream"})
+
+    provider = make_provider(handler)
+    try:
+        response = await provider.chat_stream(
+            [ChatMessage(role="user", content="写一章")],
+            on_delta=deltas.append,
+        )
+        assert calls["n"] == 2
+        assert response.content == "正文"
+        assert "".join(deltas) == "正文"
+    finally:
+        await provider.aclose()

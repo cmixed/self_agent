@@ -45,7 +45,7 @@ import {
   previewBackupImport,
 } from '../services/api'
 import { changePassword, getCachedUser } from '../services/auth'
-import { useTaskRun } from '../state/taskRun'
+import { useTaskList } from '../state/taskRun'
 import { useShortcuts } from '../state/shortcuts'
 import type { ThemeMode } from '../theme/config'
 import type { BackupImportPreview, CategoryInfo, DocumentInfo, TaskDepth } from '../types/api'
@@ -112,7 +112,7 @@ export default function SettingsPage({
   setShowPageSwitcher,
 }: SettingsPageProps) {
   const { message, modal } = App.useApp()
-  const { pillSettings, updatePillSettings, clearAcknowledged } = useTaskRun()
+  const { pillSettings, updatePillSettings, clearAcknowledged } = useTaskList()
   const { setSearchOpen } = useShortcuts()
 
   const [memory, setMemory] = useState<TaskOptionsMemory>(readTaskOptionsMemory)

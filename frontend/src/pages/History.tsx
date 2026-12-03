@@ -2,6 +2,7 @@ import { Button, Card, Segmented, Space, Table, Tag, Tooltip, Typography } from 
 import { useCallback, useEffect, useRef, useState } from 'react'
 
 import EmptyState from '../components/EmptyState'
+import { usePageActive } from '../components/PageActivity'
 import { usePageRefresh } from '../hooks/usePageRefresh'
 import ErrorNotice from '../components/ErrorNotice'
 import PageContainer from '../components/PageContainer'
@@ -9,8 +10,9 @@ import { usePageSearch, usePageSearchRegistration } from '../components/PageSear
 import PageTabs from '../components/PageTabs'
 import StatusTag from '../components/StatusTag'
 import { useViewStack } from '../components/ViewStack'
+import { prefetchOverlay } from '../pages/preload'
 import { ApiError, listTasks } from '../services/api'
-import { useTaskRun } from '../state/taskRun'
+import { useTaskList } from '../state/taskRun'
 import type { OutputMode, TaskSummary } from '../types/api'
 import { formatDateTime, formatDuration, taskDurationSeconds } from '../utils/format'
 
@@ -30,10 +32,11 @@ export default function HistoryPage() {
   const { keyword } = usePageSearch()
   const [statusFilter, setStatusFilter] = useState('all')
   const [outputMode, setOutputMode] = useState<OutputMode>('generate')
+  const active = usePageActive()
 
   usePageSearchRegistration('搜索任务内容')
 
-  const { tasksVersion } = useTaskRun()
+  const { tasksVersion } = useTaskList()
 
   const refresh = useCallback(
     async (options?: { silent?: boolean }) => {
@@ -57,15 +60,17 @@ export default function HistoryPage() {
 
   usePageRefresh(refresh)
 
-  // 任务开始 / 结束（tasksVersion 变化）时静默刷新，无需手动点刷新
+  // 任务开始 / 结束（tasksVersion 变化）时静默刷新；隐藏页不拉取，回到前台
+  // active 变化会再触发一次，恰好补上隐藏期间错过的更新
   const versioned = useRef(false)
   useEffect(() => {
     if (!versioned.current) {
       versioned.current = true
       return
     }
+    if (!active) return
     void refresh({ silent: true })
-  }, [refresh, tasksVersion])
+  }, [active, refresh, tasksVersion])
 
   const visibleTasks = tasks.filter((task) => {
     if (statusFilter !== 'all' && task.status !== statusFilter) return false
@@ -183,6 +188,7 @@ export default function HistoryPage() {
             pagination={visibleTasks.length > 10 ? { pageSize: 10, showSizeChanger: false } : false}
             onRow={(record) => ({
               onClick: () => openTask(record.task_id),
+              onMouseEnter: () => prefetchOverlay('task'),
               style: { cursor: 'pointer' },
             })}
             columns={[

@@ -12,6 +12,7 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from starlette.middleware.gzip import DEFAULT_EXCLUDED_CONTENT_TYPES, GZipMiddleware
 
 from app import __version__
 from app.api import (
@@ -52,16 +53,33 @@ from app.api.errors import register_exception_handlers
 from app.core.config import get_settings
 from app.core.logging import configure_logging, get_logger
 from app.core.task_registry import get_task_registry
+from app.embedding.factory import get_embedding_provider
 from app.llm.factory import close_llm, current_llm_provider
 from app.skills.migration import migrate_skills_from_sqlite
 
 logger = get_logger(__name__)
 
 
+async def _warm_embedding() -> None:
+    """后台加载 Embedding 模型，避免首次检索阻塞事件循环。"""
+    try:
+        await asyncio.to_thread(get_embedding_provider)
+        logger.info(
+            "Embedding 模型预热完成",
+            extra={"event": "embedding_warmup", "status": "ok"},
+        )
+    except Exception as exc:  # pragma: no cover - 预热失败不阻塞启动
+        logger.warning(
+            f"Embedding 模型预热失败：{exc}",
+            extra={"event": "embedding_warmup_failed", "status": "warning"},
+        )
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
     configure_logging()
     settings = get_settings()
+    warmup_task: asyncio.Task[None] | None = None
     await asyncio.to_thread(build_database().initialize)
     # 团队版：确保存在管理员账号（旧默认用户会被就地升级，历史数据不丢）
     try:
@@ -94,6 +112,10 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
     # 避免工作台/知识库的首个请求卡顿（失败不阻塞启动，首次请求再报错）
     with contextlib.suppress(Exception):
         await asyncio.to_thread(build_chroma_store)
+
+    # Embedding 模型在后台线程加载：不阻塞启动，首次检索 / 上传直接命中缓存。
+    if settings.embedding_warmup:
+        warmup_task = asyncio.create_task(_warm_embedding())
 
     # 内置技能 seed（幂等：已存在的不覆盖，用户修改保留）。
     # 默认关闭：清空测试数据后重启不应「复活」内置技能；需要时显式开启。
@@ -129,6 +151,10 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
     finally:
         # 取消仍在后台执行的任务（事件与浏览器连接解耦后，任务不再随请求结束）
         await get_task_registry().shutdown()
+        if warmup_task is not None:
+            warmup_task.cancel()
+            with contextlib.suppress(asyncio.CancelledError):
+                await warmup_task
         store = get_checkpoint_store()
         if store is not None:
             await store.close()
@@ -142,6 +168,17 @@ def create_app() -> FastAPI:
         title="基于 RAG 的团队知识库助手智能体",
         version=__version__,
         lifespan=lifespan,
+    )
+    app.add_middleware(
+        GZipMiddleware,
+        minimum_size=1024,
+        # 默认已排除 SSE / 图片 / 音视频 / zip；PDF 与二进制附件本身已压缩，
+        # 再 gzip 只浪费 CPU
+        exclude_content_types=(
+            *DEFAULT_EXCLUDED_CONTENT_TYPES,
+            "application/pdf",
+            "application/octet-stream",
+        ),
     )
     app.add_middleware(
         CORSMiddleware,

@@ -5,6 +5,7 @@ import type { ReactNode } from 'react'
 
 import { PAGE_KEYS } from '../hotkeys'
 import { useIsNarrow } from '../hooks/useIsNarrow'
+import { prefetchPage } from '../pages/preload'
 import type { PageKey } from '../state/nav'
 import type { PageBadge } from '../state/badges'
 
@@ -56,7 +57,7 @@ export default function PageSwitcher({ page, pages, badges, onNavigate }: PageSw
   const menu: MenuProps['items'] = pages.map((item) => ({
     key: item.key,
     label: (
-      <span className="page-switcher__menu-label">
+      <span className="page-switcher__menu-label" onPointerEnter={() => prefetchPage(item.key)}>
         {item.icon}
         {item.label}
         <kbd>{`G ${PAGE_KEYS[item.key].toUpperCase()}`}</kbd>
@@ -94,6 +95,8 @@ export default function PageSwitcher({ page, pages, badges, onNavigate }: PageSw
             className={`page-switcher__item${item.key === page ? ' is-active' : ''}`}
             aria-label={item.label}
             aria-current={item.key === page ? 'page' : undefined}
+            onPointerEnter={() => prefetchPage(item.key)}
+            onFocus={() => prefetchPage(item.key)}
             onClick={() => onNavigate(item.key)}
           >
             {withBadge(item.icon, badges[item.key])}

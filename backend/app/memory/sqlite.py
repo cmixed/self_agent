@@ -322,6 +322,11 @@ class SqliteDatabase:
         with self.connect() as connection:
             connection.executescript(SCHEMA)
             self._migrate(connection)
+            # 复合索引放到迁移之后：旧库要先补上 attempt_no 才能建索引
+            connection.execute(
+                "CREATE INDEX IF NOT EXISTS idx_task_runs_task_attempt "
+                "ON task_runs(task_id, attempt_no DESC)"
+            )
             connection.commit()
 
     @staticmethod
@@ -345,6 +350,10 @@ class SqliteDatabase:
         connection.row_factory = sqlite3.Row
         try:
             connection.execute("PRAGMA foreign_keys = ON")
+            # WAL 让 checkpoint / 任务写入与页面读取并行；busy_timeout 避免瞬时锁冲突
+            connection.execute("PRAGMA journal_mode = WAL")
+            connection.execute("PRAGMA synchronous = NORMAL")
+            connection.execute("PRAGMA busy_timeout = 5000")
             yield connection
         finally:
             connection.close()

@@ -53,6 +53,7 @@ from app.skills.store import SkillFileStore
 from app.skills.system import SYSTEM_VERBATIM_SKILL_ID, system_verbatim_entry
 
 _store: ChromaStore | None = None
+_retriever: Retriever | None = None
 _task_repository: TaskRepository | None = None
 _memory_repository: MemoryRepository | None = None
 _skill_store: SkillFileStore | None = None
@@ -90,8 +91,23 @@ def build_chroma_store() -> ChromaStore:
 
 
 def build_retriever() -> Retriever:
-    settings = get_settings()
-    return Retriever(get_embedding_provider(), build_chroma_store(), top_k=settings.retrieval_top_k)
+    """进程级缓存的检索器：让 query 缓存跨任务复用，且只构造一次。
+
+    缓存 key 含 Embedding 签名与 ChromaStore 写入版本，文档变化后旧结果自动失效。
+    """
+    global _retriever
+    if _retriever is None:
+        settings = get_settings()
+        _retriever = Retriever(
+            get_embedding_provider(),
+            build_chroma_store(),
+            top_k=settings.retrieval_top_k,
+        )
+        _retriever.configure_cache(
+            ttl_seconds=settings.retrieval_cache_ttl_seconds,
+            max_entries=settings.retrieval_cache_max_entries,
+        )
+    return _retriever
 
 
 def build_rag_tool() -> RagTool:
@@ -517,6 +533,7 @@ def reset_caches() -> None:
     global _preset_package_service, _memory_package_service, _knowledge_package_service
     global _backup_service, _auth_service, _api_key_service
     _store = None
+    _retriever = None
     _task_repository = None
     _memory_repository = None
     _skill_store = None
