@@ -4,6 +4,67 @@
 
 基于 RAG 的团队知识库助手智能体设计与实现
 
+## 0. 项目规范（AI 必读）
+
+开始任何改动前，按顺序阅读：
+
+```text
+AGENTS.md            架构边界、Agent 行为、数据与安全红线（本文件，最高优先级）
+docs/standards.md    工程 / 视觉 / 内容 / 文档 / 提交 / 交付标准
+docs/design.md       当前主题与交互的实现决策（为什么是现在这样）
+docs/changelog.md    只追加的变更记录（历史，不作为规范依据）
+```
+
+冲突时优先级：`AGENTS.md` > `docs/standards.md` > `docs/design.md` >
+`docs/changelog.md`。README 只保留当前规则速查与文档入口，不重复长篇规范。
+
+### 单一来源
+
+| 信息 | 唯一来源 |
+| --- | --- |
+| 后端配置 / 密钥 | `backend/.env`（样例 `backend/.env.example`） |
+| Agent State | `backend/app/models/state.py` |
+| LLM Provider | `backend/app/llm/` + `llm_providers` 表 |
+| 前端色板 | `frontend/src/theme/config.ts` |
+| 材质角色 `--ws-*` | `frontend/src/theme/cssVars.ts` |
+| 布局尺度 | `theme/config.ts` 的 `LAYOUT` + `index.css` 的 `--ws-*` |
+| 技能内容 | `data/skills/<id>/SKILL.md`，只经 `app/skills/store.py` 读写 |
+
+组件只消费 AntD 语义变量（`--ant-*`）与材质角色（`--ws-*`），**不得在页面里写死
+颜色、间距、圆角**；新增颜色必须同时提供 `dark` / `light` 两套。
+
+### 提交格式
+
+Conventional Commits：`<type>(<scope>): <description>`。
+
+- 类型：`feat` / `fix` / `refactor` / `perf` / `test` / `docs` / `style` /
+  `chore` / `build` / `ci` / `revert`。
+- 冒号后**恰好一个空格**；描述用祈使句、小写开头、不加句号。
+- 代码与文档分提交：先 `feat(...)`，再 `docs: ...`。
+
+### 交付链（提交前必须通过）
+
+```bash
+cd backend  && uv run ruff format --check . && uv run ruff check . && uv run pyright && uv run pytest -q
+cd frontend && npm run check && npm test && npm run build
+```
+
+- 前端 `npm run check` 覆盖格式 / lint / 类型；CI 的 Quality workflow 同时跑
+  后端与前端两个 job。
+- 改视觉必须同步 `docs/design.md` 与 `docs/changelog.md`；改 API / 数据表 /
+  Agent 拓扑按 `docs/standards.md` §8 的同步矩阵更新文档。
+- 文档同步矩阵、检查清单与「Ask First」项见 `docs/standards.md` §8–§9。
+
+### 不可破坏的 UI 约束
+
+- 只保留一套青绿强调色；状态色只承担语义。
+- 选中态是实心渐变 + 米白字，不画整圈彩色边框；未选中态用一档浅体。
+- 侧栏 / 顶栏边界用「顶受光 + 一线接缝」，不画硬边框。
+- 卡片只在可交互 `hover` 时挂 `backdrop-filter`；浮层保持不透明。
+- dock 是 16px 托盘 + 38px 浅键；导航与搜索分层见 §17。
+- 玻璃必须提供 `prefers-reduced-transparency` 回退；动效尊重
+  `prefers-reduced-motion`。
+
 ## 1. 项目目标
 
 本项目是一个面向毕业设计的团队知识库任务型 Agent。
@@ -1412,9 +1473,12 @@ CI 的 Quality workflow 会在每个 PR 上执行：
 
 - `frontend/src/utils/*.test.ts`：格式化、检索范围描述等纯函数；
 - `frontend/src/state/*.test.tsx`：导航与任务运行状态（`services/api` 全部 Mock，
-  用事件序列驱动状态机）。
+  用事件序列驱动状态机）；
+- `frontend/src/theme/*.test.ts`：主题 token 完整性与 CSS 兜底一致性。
 
 新增交互组件时优先抽出纯函数/归并函数再测试，不要为了测试引入浏览器 E2E。
+前端质量门禁为 `npm run check` → `npm test` → `npm run build`，CI 的 Quality
+workflow 与后端 job 并列执行；细节在 `docs/standards.md` §2。
 
 ---
 

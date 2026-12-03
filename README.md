@@ -11,6 +11,9 @@
 核心演示场景：上传若干论文 / 资料，然后让 Agent “根据我的资料写一篇 RAG 技术综述”。
 
 > 架构、设计原则与开发规范见 [`AGENTS.md`](./AGENTS.md)；
+> 工程 / 视觉 / 交付规范见 [`docs/standards.md`](./docs/standards.md)；
+> 当前主题与交互决策见 [`docs/design.md`](./docs/design.md)；
+> 变更历史见 [`docs/changelog.md`](./docs/changelog.md)；
 > 已实现结构的说明与关键决策见 [`docs/architecture.md`](./docs/architecture.md)。
 
 ## 技术栈
@@ -23,6 +26,22 @@
 | 检索 | ChromaDB + 本地 Embedding（`BAAI/bge-small-zh-v1.5`，CPU） |
 | 持久化 | SQLite（应用数据 + 长期记忆） |
 | 前端 | React 19 · TypeScript · Vite+（Vite / Oxlint / Oxfmt / Vitest） · Ant Design |
+
+## 设计说明
+
+当前界面规则速查（完整决策见 [`docs/design.md`](./docs/design.md)）：
+
+| 项目 | 当前规则 |
+| --- | --- |
+| 主题 | Mica Alt 双主题：深色 `#0c1714` / 面板 `#1c2a30`；浅色 `#d0e2db` / 面板 `#f2f8f9` |
+| 强调色 | 只有一套青绿；实心选中用 `--ws-accent-fill` 渐变 + 米白字 |
+| 颜色来源 | 色板在 `theme/config.ts`，材质角色在 `theme/cssVars.ts`，组件只读 `--ant-*` / `--ws-*` |
+| 卡片 | 半透明面板 + 顶部 1px 受光；只有可交互卡片 hover 时才挂玻璃模糊 |
+| 导航 | 侧栏 / 顶栏用顶受光 + 一线接缝，不画硬边框 |
+| 浮坞 | 16px 托盘 + 38px 浅键；分隔线两端淡出 |
+| 按钮 / 胶囊 | 「体 + 顶部 1px 受光」，不画整圈颜色边框；输入框与焦点环保留边框 |
+| 字体 | 正文系统无衬线；数字 / ID / 键帽 / 计数用 `--ws-font-mono` |
+| 可达性 | `prefers-reduced-motion` 归零动效；`prefers-reduced-transparency` 回退不透明面板 |
 
 ## 目录结构
 
@@ -55,7 +74,7 @@
 ├── docker/                # 容器镜像与 nginx 配置（本地开发不使用）
 ├── compose.yaml           # 本地构建并运行：nginx 前端 + FastAPI 后端
 ├── compose.release.yaml   # 目标机器只拉 GHCR 镜像，不本地构建
-├── docs/                  # 架构说明、评估报告与容器使用说明
+├── docs/                  # 架构 / 规范 / 设计 / 变更记录 / 评估 / 容器说明
 └── data/                  # 运行时数据（Chroma / SQLite / 文档 / 技能目录）
 ```
 
@@ -368,15 +387,17 @@ uv run pytest
 # 真实 DeepSeek API 冒烟测试（需已配置 DEEPSEEK_API_KEY，默认不执行）
 uv run pytest -m smoke
 
-# 前端：格式 + Lint + 类型检查（一条命令），以及构建
+# 前端：格式 + Lint + 类型检查（一条命令），测试与构建
 cd frontend
-vp check             # 无全局 vp 时：npm exec -- vp check
-npm test             # Vitest：纯逻辑与状态模块（Mock API，不依赖后端）
-vp build             # 内含 tsc --noEmit
+npm run check        # vp check：格式 / lint / 类型
+npm run check:fix    # 需要自动修复格式时
+npm test             # Vitest：纯逻辑 / 状态 / 主题 token（Mock API，不依赖后端）
+npm run build        # tsc --noEmit + vp build
 ```
 
-`ruff check` / `pyright` / `pytest` 由 CI 的 **Quality** workflow 在每个 PR 与
-master push 上执行（`.github/workflows/quality.yml`），只覆盖 `backend/`。
+`ruff check` / `pyright` / `pytest` 与前端 `check` / `test` / `build` 由 CI 的
+**Quality** workflow 在每个 PR 与 master push 上执行
+（`.github/workflows/quality.yml`），后端与前端各一个 job。
 `pyright` 覆盖 `app/` 与 `tests/`（两边都是 0 error）：测试夹具统一用真实的
 TypedDict（`AgentState` / `CatalogEntry` / `RetrievedDocument`…），让类型检查
 成为测试与生产接口之间漂移的护栏。清理过程见

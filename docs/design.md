@@ -1,0 +1,145 @@
+# 设计说明（当前决策）
+
+本文件记录界面**现在为什么是这样**。规范要求见
+[`standards.md`](./standards.md)；历史改动见 [`changelog.md`](./changelog.md)。
+
+## 1. 视觉方向
+
+采用 self-web 的 **Mica Alt** 材质语言：深色是墨绿底 + 青灰面板，浅色是薄荷底 +
+青白面板。两套主题不是「同一个灰加白」，而是同一条公式的两个曝光档：
+
+| | 底色 | 面板 | 关系 |
+| --- | --- | --- | --- |
+| 深色 | `#0c1714` | `#1c2a30` | 色相差 ≈34°，亮度比 ≈1.20:1 |
+| 浅色 | `#d0e2db` | `#f2f8f9` | 色相差 ≈38°，亮度比 ≈1.20:1 |
+
+层次来自**色相 + 明度双差**，不是靠加阴影。只有一套青绿强调色，不再保留第二强调色。
+
+## 2. 颜色三层
+
+```text
+theme/config.ts        色板：TEAL / ACCENT / SURFACE / STATUS
+        ↓
+AntD token             --ant-color-text / primary / success / border …
+theme/cssVars.ts       --ws-surface-* / --ws-line / --ws-accent-* / --ws-chip-* …
+        ↓
+index.css 与页面       组件只读语义变量与角色，不写裸色值
+```
+
+- **色板**只在 `theme/config.ts` 定义；`buildThemeConfig(mode)` 把它映射成 AntD token。
+- **角色**只在 `theme/cssVars.ts` 定义；`main.tsx` 在首次渲染前写入 `:root`，
+  `useUiPreferences` 在主题切换时重写。`index.css` 保留一份同值兜底，供模块脚本
+  执行前使用（`cssVars.test.ts` 会校验两边一致）。
+- **组件**使用 `--ant-*` 表达文字 / 状态 / 边框语义，使用 `--ws-*` 表达材质与强调。
+
+### 角色表
+
+| 角色 | 用途 |
+| --- | --- |
+| `--ws-bg` / `--ws-glow-*` | 页面底色与两团静态柔光 |
+| `--ws-surface-chrome` | 侧栏 / 顶栏 / 抽屉的标题栏层 |
+| `--ws-surface-card` / `-hover` | 卡片正文层；hover 才透出真玻璃 |
+| `--ws-surface-popover` | 浮窗 / 弹窗 / 抽屉的实色底 |
+| `--ws-line` / `--ws-line-soft` | 分隔线与表格线 |
+| `--ws-sheen` / `--ws-edge` / `--ws-rim` | 顶受光 / 接缝 / 面板 rim |
+| `--ws-ink*` | 三档文字（实际正文仍优先 AntD 语义变量） |
+| `--ws-accent-*` | 唯一强调色：实心 / 顶部 / 米白字 / 受光 / 渐变 / 淡底 |
+| `--ws-chip*` | 可点胶囊与浅键的体、hover、受光 |
+| `--ws-dock-*` | 浮坞托盘、浅键、顶光 |
+| `--ws-scrim` / `--ws-shadow-*` | 遮罩与两级阴影 |
+| `--ws-font-mono` | 数字、ID、键帽、计数、代码 |
+
+### 强调色
+
+```text
+--ws-accent-fill: linear-gradient(180deg, 顶部, 实心)
+--ws-accent-ink:  米白字（浅色 #f4faf8 / 深色 #f1f8f5）
+--ws-accent-sheen: 实心块顶部 1px 受光
+```
+
+选中态是一块**实心**（tabbar、分类、板块切换），未选中态是一档浅体
+（`--ws-chip`）。强调色不再用整圈边框表达。
+
+## 3. 材质与边界
+
+### 侧栏 / 顶栏
+
+- 背景：`--ws-surface-chrome` + `blur(18px) saturate(150%)`。
+- 边界：`border: 0`，用 `inset 0 1px 0 var(--ws-sheen)` 做顶受光，
+  再用 `var(--ws-edge)` 做一线接缝。接缝不是描边，是「面在这里结束」。
+
+### 卡片
+
+- 背景：`--ws-surface-card`（深色 0.80 / 浅色 0.78）。
+- 受光：`inset 0 1px 0 var(--ws-rim)`。
+- 只有 `.ant-card-hoverable:hover` 才降不透明度并挂 `backdrop-filter`；
+  静止时全站零每帧开销。
+- 卡片内的表格透明，避免透出一块实色补丁。
+
+### 浮坞
+
+- 16px 托盘（不是 999px 胶囊），38px 浅键。
+- 托盘边界由 `--ws-shadow-popover` + 顶光 + 一圈 rim 给出。
+- 段间分隔线用「透明 → 线色 → 透明」的渐变，两端淡出。
+- 键在 hover / 当前态才浮出 `--ws-dock-key`；默认透明。
+- 内容区底部预留 72px，避免最后一行被盖住。
+
+### 弹窗 / 抽屉
+
+- 玻璃底取 `--ws-surface-popover` 的 88–90%，加 20px 模糊。
+- 边框改为 rim + 顶受光；遮罩统一 `--ws-scrim`。
+- 快捷键帮助是更强的玻璃层：左上受光 + 右下品牌光斑。
+- Dropdown / Select / Tooltip 保持不透明。
+
+## 4. 按钮与胶囊
+
+- 默认按钮：`--ws-chip` 体 + `inset 0 1px 0 var(--ws-chip-sheen)`，
+  边框透明；hover 加深到 `--ws-chip-hover`。
+- 主按钮：AntD `primary`，顶部受光 `--ws-accent-sheen`；不画投影。
+- tabbar 未选中：`--ws-chip` 体 + 受光；选中：`--ws-accent-fill` + `--ws-accent-ink`。
+- 知识库分类、共享聚焦胶囊、任务胶囊同一套语言。
+- 状态胶囊保留语义底色（成功 / 失败 / 警告），但不再叠整圈彩色边框。
+- 例外：输入框、焦点环、代码角标保留边框；它们需要明确的可编辑 / 可定位边界。
+
+## 5. 字体与排版
+
+- 正文：系统无衬线，14px，行高 1.6。
+- 阅读区：行高 1.75，最大 76ch，居中。
+- 数字、任务 id、快捷键、计数、代码统一 `--ws-font-mono`。
+- 页面标题 24px，分区标题 16px，说明 13px，脚注 12px。
+
+## 6. 导航与搜索
+
+固定分层（与 `AGENTS.md` §17 一致）：
+
+```text
+侧栏        一级页面 + 模型 / 账号 + 刷新
+顶栏        页面标题 / 说明 + 展开时的页内搜索 + 可选板块切换胶囊
+内容区顶部  PageTabs 分区标签
+Dock        当前页操作 + 页内搜索 + 返回 / 帮助 / 主题 + 任务胶囊
+设置        全局搜索入口（页面 / 知识库 / 快捷键）
+```
+
+- 页内搜索不占页面空间，收起或切页时清空关键词。
+- 当前页没有搜索时 dock 按钮置灰，不做全局搜索兜底。
+- 任务胶囊按可见宽度自适应；失败待查看 > 运行中 > 已完成 / 已终止。
+
+## 7. 与 self-web 的刻意差异
+
+| 项目 | self-web | 本项目 | 原因 |
+| --- | --- | --- | --- |
+| 组件库 | 纯 CSS | Ant Design | 表格、表单、上传、弹窗密度高，AntD 省去重复实现 |
+| 输入框 | 体 + 受光 | 保留边框 | 可编辑控件需要明确边界，焦点态更可靠 |
+| 状态色 | 中性为主 | 保留语义色 | 任务失败 / 校验警告需要一眼分辨 |
+| 浮层 | 可玻璃化 | 保持不透明 | 浮层压在卡片上，透光会串色 |
+| 动效 | 弹簧曲线 | 统一 120–160ms | 管理后台以稳定、可预期为先 |
+| 图标 | 24×24 线稿 | AntD 图标 + 少量自绘 | 与组件库一致，减少维护面 |
+
+## 8. 回退与可达性
+
+- `prefers-reduced-motion: reduce`：动效时长归零，颜色与布局不变。
+- `prefers-reduced-transparency: reduce`：侧栏 / 顶栏 / 卡片 / 浮坞 / 弹窗
+  回退为不透明面板，保留受光边。
+- `:focus-visible`：统一 2px 强调色焦点环，`outline-offset: 2px`。
+- 图标按钮必须有 `aria-label`；纯装饰图形加 `aria-hidden`。
+- 正文对比度优先于玻璃效果：文字压在柔光上读不清时，降低透明度而不是加深字色。
