@@ -59,3 +59,39 @@ cd frontend && npm run check && npm test && npm run build   全通过
 ```
 
 后端未改行为；本次不涉及 AgentState、Graph 拓扑、API 协议或数据表。
+
+### 前端加载与布局稳定性
+
+- 登录门改为「有令牌 + 缓存用户就先放行」，`fetchMe` 后台校验；校验阶段渲染
+  与外壳同形的 `AppBootSkeleton`，不再先闪全屏 spinner 再整块换壳。
+- 懒加载 / 叠加视图占位从 40vh 居中 spinner 改为与页面同构的 `PageSkeleton`
+  （标题行 + 两张卡）。
+- 数据页首帧进入加载态（History / KnowledgeBase / Providers），空态只在
+  「已加载且为空」时出现，不再先闪「还没有数据」。
+- 工作台预设骨架按 6 个槽位渲染，并等「预设 + 最近任务」都就绪后再决定
+  「上次任务」首槽；「你的资料」用同尺寸指标条占位，「最近任务」预留 4 行，
+  侧栏模型区固定 32px 高。
+- `PageContainer` 改用 `useLayoutEffect` 找 dock 槽位，不再先把页面操作画在
+  内容区再搬到底部；隐藏页面不再往 dock 注入操作。
+- 页面改为**访问后常驻**（`visited`）：切走只隐藏，回来不重建、不重新请求，
+  滚动位置按页面分别保存与恢复；回到工作台时静默刷新资料 / 类别 / 最近任务。
+- 新增 `PageActivity` / `usePageActive` / `usePageActivated`：搜索注册、`PageTabs`
+  数字键、顶栏刷新、dock 操作只属于当前活跃页，避免隐藏页重复注册。
+- 预设缓存增加订阅：预设页增删改后，常驻的工作台立即同步，不再需要重新挂载。
+- `TaskRunProvider` 不再每秒 `setState`：只保存 `startedAt`，已用时由
+  `useElapsedSeconds` 在读取它的组件内计时，页面隐藏时暂停。
+- 侧栏菜单悬停时预热目标页 chunk（`PAGE_IMPORTS`）。
+
+**为什么**：切页时的「组件动来动去」主要来自两类结构性问题——首帧先渲染错的
+中间态（空态 / spinner / 3 个骨架），以及切页时整页卸载重建。前者用等高的加载态
+和骨架解决，后者用页面常驻 + 活跃态门控解决，顺带把每秒一次的全局重渲染拆掉。
+
+**验证**：
+
+```text
+cd frontend && npm run check    通过（90 files）
+cd frontend && npm test         148 passed（新增 PageActivity / useElapsedSeconds）
+cd frontend && npm run build    通过
+```
+
+未触碰 AgentState、LangGraph 拓扑、API 协议与数据表；后端无行为变化。
