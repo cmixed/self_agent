@@ -202,3 +202,24 @@ cd frontend && npm run check && npm test && npm run build
 ```
 
 前端 155 passed；构建产物 `dist/index.html` 已确认内联脚本含 system 解析与底色。
+
+### 修复：页面懒加载骨架与实际内容形态对齐
+
+- 用户反馈：切到预设任务/工作台时，骨架是「一条标题 + 两张等高卡」，
+  实际内容却是「创建任务大卡 + 一行三张预设卡」，形态与高度对不上。
+- `PageSkeleton` 增加 `page: PageKey` prop，按四类形态渲染：workspace
+  （创建卡 + 三预设卡）、knowledge（左栏 + 右表格）、list（工具栏 + 表格）、
+  settings（窄表单列）。`App.tsx` 的页面 Suspense fallback 传目标页 key。
+- 骨架块全部走 `--ws-surface-card` / `--ws-rim` / 布局变量，无裸色值；
+  900px 以下预设卡改两列、知识库改单列。
+
+**为什么**：上一批骨架只做了「标题行 + 两卡」的通用形态，能消除 spinner 跳动，
+但各页面真实结构差异大，仍然在替换瞬间跳高度。形态对齐后才能消除这类抖动。
+
+**验证**：
+
+```text
+cd frontend && npm run check && npm test && npm run build
+```
+
+前端 155 passed；构建通过。
