@@ -182,3 +182,23 @@ cd frontend && npm run check && npm test && npm run build
 
 后端 671 passed（新增 `test_section_context.py` 4 例）；前端 155 passed。
 实测典型场景 6 章检索注入从 15804 字降到 4219 字（-73.3%）。
+
+### 修复：首屏主题闪烁
+
+- `frontend/index.html` 的内联预主题脚本此前只设 `data-theme`，没有首屏底色，
+  CSS 加载前是浏览器白底，深色主题会先闪一下白屏。
+- 同时 `system` 模式被当成 dark（`mode !== 'light'`），与 `useUiPreferences`
+  的 `resolvedMode` 不一致：跟随系统且系统为浅色时，首屏深色 → JS 就绪后跳浅色。
+- 内联脚本改为：按 `prefers-color-scheme` 解析 system，写入 `data-theme`、
+  `color-scheme` 与 html 纯色底色（与 `--ws-bg` 同值），CSS 加载后由 body 渐变接管。
+
+**为什么**：骨架屏解决的是「形态切换」的跳动，但首屏白底发生在 CSS 之前，
+骨架还未渲染，只有内联脚本能覆盖。两处都在首帧修复，无需 JS 参与。
+
+**验证**：
+
+```text
+cd frontend && npm run check && npm test && npm run build
+```
+
+前端 155 passed；构建产物 `dist/index.html` 已确认内联脚本含 system 解析与底色。
