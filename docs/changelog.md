@@ -223,3 +223,25 @@ cd frontend && npm run check && npm test && npm run build
 ```
 
 前端 155 passed；构建通过。
+
+### 优化：九页骨架屏逐一适配真实布局
+
+- 首轮骨架只分四类，团队管理等带分区页仍是「工具栏 + 表格」，缺 PageTabs
+  占位，替换瞬间内容区上下错位。
+- `PageSkeleton` 改为九个专属组件，按 `page` key 精确分发：workspace /
+  knowledge / presets / history / skills / memory / team / providers / settings。
+  分区页（presets/history/skills/memory/team/settings）骨架含 tabbar 占位；
+  team 用五项宽标签、skills 用两列技能卡网格、knowledge 保持左栏右表。
+- 新增 `.sk-tabs` / `.sk-tab` / `.sk-card--panel` / `.sk-skill-grid` 等样式，
+  全部走 `--ws-*` 角色；600px 以下网格降为单列。
+
+**为什么**：骨架的价值在「占位形态 ≈ 真实形态」。四类分组对简单页够用，
+但带分区的页面缺 tabbar 占位会直接错位，必须逐页对齐。
+
+**验证**：
+
+```text
+cd frontend && npm run check && npm test && npm run build
+```
+
+前端 155 passed；构建通过。

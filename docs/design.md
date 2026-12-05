@@ -157,11 +157,15 @@ Dock        当前页操作 + 页内搜索 + 返回 / 帮助 / 主题 + 任务�
   不允许先闪「还没有数据」再变表格。
 - 骨架与真实内容同高：预设区按 6 个槽位渲染骨架；「你的资料」用同尺寸的指标条
   占位；「最近任务」预留 4 行；侧栏模型区固定 32px 高。
-- 懒加载占位统一用 `PageSkeleton`，且**按页面形态渲染**，不再用通用两卡或
-  40vh 居中 spinner：`page` prop 传目标页 key，分四类——workspace（创建任务
-  大卡 + 一行三张预设卡）、knowledge（左侧分类栏 + 右侧文档表格）、list
-  （预设/历史/技能/记忆/团队/模型，工具栏 + 表格）、settings（窄表单列）。
-  骨架块只用 `--ws-*` 角色，形态与真实内容对齐，切页时不跳高度。
+- 懒加载占位统一用 `PageSkeleton`，且**九页各自同构**，不再用通用两卡或
+  40vh 居中 spinner：`page` prop 传目标页 key，每页一个专属骨架——
+  workspace（创建大卡 + 三预设卡）、knowledge（左栏 + 右表格）、presets
+  （PageTabs + 预设卡网格）、history（搜索条 + PageTabs + 表格卡）、skills
+  （PageTabs + 两列技能卡）、memory（PageTabs + 无表头列表卡）、team
+  （五项 PageTabs + 表格卡）、providers（表格卡 + 模板卡）、settings
+  （PageTabs + 窄表单卡）。带分区的页面骨架必须含 tabbar 占位，否则替换时
+  顶栏与内容区会错位。骨架块只用 `--ws-*` 角色，形态与真实内容对齐，
+  切页时不跳高度。
 
 ### 页面常驻
 
