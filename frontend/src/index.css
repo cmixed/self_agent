@@ -3047,7 +3047,8 @@ html[data-theme='dark'] body {
   display: none;
 }
 
-/* 懒加载占位：与真实页面同构（标题行 + 两张卡），替换时不会整块跳动 */
+/* 懒加载占位：按页面形态渲染，替换成真实内容时不跳高度。
+   所有块只用 --ws-* 角色，遵循「面 + 一线 rim」的材质规则。 */
 .page-skeleton {
   display: flex;
   flex-direction: column;
@@ -3056,25 +3057,116 @@ html[data-theme='dark'] body {
   padding-top: var(--ws-space-1);
 }
 
-.page-skeleton__bar {
-  width: min(320px, 60%);
-  height: 18px;
+.page-skeleton .sk-section-title,
+.page-skeleton .sk-compose__input,
+.page-skeleton .sk-compose__row,
+.page-skeleton .sk-preset,
+.page-skeleton .sk-card,
+.page-skeleton .sk-toolbar,
+.page-skeleton .sk-table__head,
+.page-skeleton .sk-table__row {
   border-radius: var(--ws-radius-sm);
   background: var(--ws-surface-card);
   box-shadow: inset 0 1px 0 var(--ws-rim);
 }
 
-.page-skeleton__grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
-  gap: var(--ws-gap);
+.sk-section-title {
+  width: min(360px, 42%);
+  height: 16px;
+}
+.sk-section-title--short {
+  width: min(220px, 28%);
 }
 
-.page-skeleton__card {
-  min-height: 160px;
+/* workspace：创建任务大卡 + 一行三张预设卡 */
+.sk-compose {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ws-space-3);
+  padding: var(--ws-space-5);
   border-radius: var(--ws-radius-lg);
   background: var(--ws-surface-card);
   box-shadow: inset 0 1px 0 var(--ws-rim);
+}
+.sk-compose__input {
+  height: 7em;
+  border-radius: var(--ws-radius);
+}
+.sk-compose__row {
+  height: 28px;
+  width: 76%;
+}
+.sk-compose__row--short {
+  width: 52%;
+}
+.sk-preset-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--ws-gap);
+}
+.sk-preset {
+  height: 132px;
+  border-radius: var(--ws-radius-lg);
+}
+
+/* knowledge：左侧分类栏 + 右侧文档表格 */
+.sk-kb-layout {
+  display: grid;
+  grid-template-columns: 260px minmax(0, 1fr);
+  gap: var(--ws-gap);
+  flex: 1;
+}
+.sk-kb-side {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ws-gap);
+}
+.sk-kb-side .sk-card {
+  height: 180px;
+}
+.sk-kb-main {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ws-gap);
+  min-width: 0;
+}
+
+/* list / settings：工具栏 + 表格行 */
+.sk-toolbar {
+  height: 36px;
+  width: min(420px, 60%);
+}
+.sk-table {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ws-space-2);
+}
+.sk-table__head {
+  height: 40px;
+}
+.sk-table__row {
+  height: 52px;
+}
+.page-skeleton--settings {
+  max-width: 720px;
+}
+.page-skeleton--settings .sk-card {
+  height: 240px;
+}
+.page-skeleton--settings .sk-card--short {
+  height: 160px;
+}
+
+@media (max-width: 900px) {
+  .sk-preset-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .sk-kb-layout {
+    grid-template-columns: 1fr;
+  }
+  .sk-kb-side .sk-card {
+    height: 120px;
+  }
 }
 
 /* 登录态校验：与真实外壳同形（侧栏 + 顶栏 + 内容），避免 spinner → 整块壳 */

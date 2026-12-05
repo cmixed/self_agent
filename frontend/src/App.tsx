@@ -594,7 +594,7 @@ function AppShell({
               return (
                 <div key={key} className={visible ? 'app-layer' : 'app-layer is-hidden'}>
                   <PageActivity active={key === page}>
-                    <Suspense fallback={<PageSkeleton />}>{pageViews[key]}</Suspense>
+                    <Suspense fallback={<PageSkeleton page={key} />}>{pageViews[key]}</Suspense>
                   </PageActivity>
                 </div>
               )
