@@ -3064,10 +3064,40 @@ html[data-theme='dark'] body {
 .page-skeleton .sk-card,
 .page-skeleton .sk-toolbar,
 .page-skeleton .sk-table__head,
-.page-skeleton .sk-table__row {
+.page-skeleton .sk-table__row,
+.page-skeleton .sk-tab,
+.page-skeleton .sk-skill {
   border-radius: var(--ws-radius-sm);
   background: var(--ws-surface-card);
   box-shadow: inset 0 1px 0 var(--ws-rim);
+}
+
+/* PageTabs：与真实 tabbar 同高的胶囊占位 */
+.sk-tabs {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-bottom: var(--ws-space-4);
+  padding: 5px;
+  border-radius: 14px;
+  background: var(--ws-surface-card);
+  box-shadow:
+    inset 0 1px 0 var(--ws-sheen),
+    inset 0 0 0 1px var(--ws-edge);
+}
+.sk-tab {
+  height: 26px;
+  min-width: 72px;
+  background: var(--ws-chip);
+}
+.sk-tab--wide {
+  min-width: 112px;
+}
+
+/* 面板型卡片：内部承载表格或技能网格 */
+.sk-card--panel {
+  padding: var(--ws-space-4);
+  height: auto;
 }
 
 .sk-section-title {
@@ -3131,7 +3161,7 @@ html[data-theme='dark'] body {
   min-width: 0;
 }
 
-/* list / settings：工具栏 + 表格行 */
+/* history / presets / memory / team / providers：工具栏 + 表格行 */
 .sk-toolbar {
   height: 36px;
   width: min(420px, 60%);
@@ -3147,18 +3177,32 @@ html[data-theme='dark'] body {
 .sk-table__row {
   height: 52px;
 }
+.page-skeleton--presets .sk-preset-grid {
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+}
+
+/* skills：两列技能卡网格 */
+.sk-skill-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--ws-gap);
+}
+.sk-skill {
+  height: 120px;
+  border-radius: var(--ws-radius-lg);
+}
+
+/* settings：窄表单列 */
 .page-skeleton--settings {
   max-width: 720px;
 }
 .page-skeleton--settings .sk-card {
-  height: 240px;
-}
-.page-skeleton--settings .sk-card--short {
-  height: 160px;
+  height: 200px;
 }
 
 @media (max-width: 900px) {
-  .sk-preset-grid {
+  .sk-preset-grid,
+  .sk-skill-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
   .sk-kb-layout {
@@ -3166,6 +3210,16 @@ html[data-theme='dark'] body {
   }
   .sk-kb-side .sk-card {
     height: 120px;
+  }
+}
+
+@media (max-width: 600px) {
+  .sk-preset-grid,
+  .sk-skill-grid {
+    grid-template-columns: 1fr;
+  }
+  .sk-tab {
+    min-width: 56px;
   }
 }
 

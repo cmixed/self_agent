@@ -1,29 +1,46 @@
+import type { ReactNode } from 'react'
+
 import type { PageKey } from '../state/nav'
 
 /**
- * 页面懒加载占位：按真实页面形态渲染，避免「骨架两块 → 实际长页」的跳动。
+ * 页面懒加载占位：按 page key 渲染与真实页面同构的骨架，替换时不跳高度。
+ * 九个页面各有专属形态（见 design.md §9）：
+ * workspace / knowledge / presets / history / skills / memory / team / providers / settings。
  *
- * 四类形态（见 design.md §9）：
- * - workspace：创建任务大卡（输入区 + 两行控件）+ 一行三张预设卡；
- * - knowledge：左侧分类栏 + 右侧文档表格；
- * - list：预设 / 历史 / 技能 / 记忆 / 团队 / 模型服务，工具栏 + 表格；
- * - settings：窄表单列。
- *
- * 只画结构、不写死颜色 / 间距：全部走 --ws-* 角色与既有布局变量。
- * aria-hidden：占位不进入无障碍树。
+ * 只画结构，样式全部走 --ws-* 角色与布局变量；aria-hidden 不进入无障碍树。
  */
 export interface PageSkeletonProps {
   page?: PageKey
 }
 
-const LIST_PAGES: ReadonlySet<PageKey> = new Set<PageKey>([
-  'presets',
-  'history',
-  'skills',
-  'memory',
-  'team',
-  'providers',
-])
+function Tabs({ count = 4, wide = false }: { count?: number; wide?: boolean }) {
+  return (
+    <div className="sk-tabs" aria-hidden="true">
+      {Array.from({ length: count }, (_, index) => (
+        <div key={index} className={wide ? 'sk-tab sk-tab--wide' : 'sk-tab'} />
+      ))}
+    </div>
+  )
+}
+
+function Toolbar({ width = '60%' }: { width?: string }) {
+  return <div className="sk-toolbar" style={{ width }} aria-hidden="true" />
+}
+
+function Table({ rows = 4, head = true }: { rows?: number; head?: boolean }) {
+  return (
+    <div className="sk-table" aria-hidden="true">
+      {head ? <div className="sk-table__head" /> : null}
+      {Array.from({ length: rows }, (_, index) => (
+        <div key={index} className="sk-table__row" />
+      ))}
+    </div>
+  )
+}
+
+function CardBlock({ height = 160 }: { height?: number }) {
+  return <div className="sk-card" style={{ height }} aria-hidden="true" />
+}
 
 function WorkspaceSkeleton() {
   return (
@@ -49,34 +66,88 @@ function KnowledgeSkeleton() {
     <div className="page-skeleton page-skeleton--knowledge" aria-hidden="true">
       <div className="sk-kb-layout">
         <div className="sk-kb-side">
-          <div className="sk-card" />
-          <div className="sk-card" />
+          <CardBlock height={180} />
+          <CardBlock height={160} />
         </div>
         <div className="sk-kb-main">
-          <div className="sk-toolbar" />
-          <div className="sk-table">
-            <div className="sk-table__head" />
-            <div className="sk-table__row" />
-            <div className="sk-table__row" />
-            <div className="sk-table__row" />
-          </div>
+          <Toolbar width="72%" />
+          <Table rows={4} />
         </div>
       </div>
     </div>
   )
 }
 
-function ListSkeleton() {
+function PresetsSkeleton() {
   return (
-    <div className="page-skeleton page-skeleton--list" aria-hidden="true">
-      <div className="sk-toolbar" />
-      <div className="sk-table">
-        <div className="sk-table__head" />
-        <div className="sk-table__row" />
-        <div className="sk-table__row" />
-        <div className="sk-table__row" />
-        <div className="sk-table__row" />
+    <div className="page-skeleton page-skeleton--presets" aria-hidden="true">
+      <Tabs count={2} />
+      <CardBlock height={52} />
+      <div className="sk-preset-grid">
+        <div className="sk-preset" />
+        <div className="sk-preset" />
+        <div className="sk-preset" />
       </div>
+    </div>
+  )
+}
+
+function HistorySkeleton() {
+  return (
+    <div className="page-skeleton page-skeleton--history" aria-hidden="true">
+      <Toolbar width="46%" />
+      <Tabs count={5} />
+      <CardBlock height={360} />
+    </div>
+  )
+}
+
+function SkillsSkeleton() {
+  return (
+    <div className="page-skeleton page-skeleton--skills" aria-hidden="true">
+      <Tabs count={3} />
+      <div className="sk-card sk-card--panel">
+        <div className="sk-skill-grid">
+          <div className="sk-skill" />
+          <div className="sk-skill" />
+          <div className="sk-skill" />
+          <div className="sk-skill" />
+        </div>
+      </div>
+    </div>
+  )
+}
+
+function MemorySkeleton() {
+  return (
+    <div className="page-skeleton page-skeleton--memory" aria-hidden="true">
+      <Tabs count={2} />
+      <div className="sk-card sk-card--panel">
+        <Table rows={5} head={false} />
+      </div>
+    </div>
+  )
+}
+
+function TeamSkeleton() {
+  return (
+    <div className="page-skeleton page-skeleton--team" aria-hidden="true">
+      <Tabs count={5} wide />
+      <div className="sk-card sk-card--panel">
+        <Table rows={5} />
+      </div>
+    </div>
+  )
+}
+
+function ProvidersSkeleton() {
+  return (
+    <div className="page-skeleton page-skeleton--providers" aria-hidden="true">
+      <div className="sk-card sk-card--panel">
+        <div className="sk-section-title sk-section-title--short" />
+        <Table rows={3} />
+      </div>
+      <CardBlock height={140} />
     </div>
   )
 }
@@ -84,16 +155,35 @@ function ListSkeleton() {
 function SettingsSkeleton() {
   return (
     <div className="page-skeleton page-skeleton--settings" aria-hidden="true">
-      <div className="sk-card" />
-      <div className="sk-card sk-card--short" />
+      <Tabs count={4} />
+      <CardBlock height={200} />
+      <CardBlock height={160} />
+    </div>
+  )
+}
+
+const SKELETONS: Partial<Record<PageKey, () => ReactNode>> = {
+  workspace: WorkspaceSkeleton,
+  knowledge: KnowledgeSkeleton,
+  presets: PresetsSkeleton,
+  history: HistorySkeleton,
+  skills: SkillsSkeleton,
+  memory: MemorySkeleton,
+  team: TeamSkeleton,
+  providers: ProvidersSkeleton,
+  settings: SettingsSkeleton,
+}
+
+function ListFallback() {
+  return (
+    <div className="page-skeleton" aria-hidden="true">
+      <Toolbar width="60%" />
+      <Table rows={4} />
     </div>
   )
 }
 
 export default function PageSkeleton({ page }: PageSkeletonProps) {
-  if (page === 'workspace') return <WorkspaceSkeleton />
-  if (page === 'knowledge') return <KnowledgeSkeleton />
-  if (page === 'settings') return <SettingsSkeleton />
-  if (page && LIST_PAGES.has(page)) return <ListSkeleton />
-  return <ListSkeleton />
+  const Skeleton = page ? SKELETONS[page] : undefined
+  return Skeleton ? <Skeleton /> : <ListFallback />
 }
