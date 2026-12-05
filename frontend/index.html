@@ -6,17 +6,33 @@
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <title>团队知识库助手智能体</title>
     <script>
-      // 在样式生效前恢复主题与毛玻璃偏好，避免首屏闪烁
+      // 样式生效前恢复主题、毛玻璃偏好与首屏底色。
+      // 三件事一起做，否则会出现「白底 → 深色」或「深色 → 浅色」的闪烁：
+      // 1) data-theme 供 index.css 的主题选择器使用；
+      // 2) 直接写 html 的 color-scheme / background，覆盖 CSS 加载前的浏览器默认白底；
+      // 3) system 模式必须按 prefers-color-scheme 解析，与 useUiPreferences 的 resolvedMode 一致，
+      //    否则跟随系统时会先按 dark 渲染、JS 就绪后再跳回 light。
       ;(function () {
+        var root = document.documentElement
+        var mode = 'system'
+        var mica = 'on'
         try {
-          var mode = localStorage.getItem('self-agent.theme')
-          document.documentElement.dataset.theme = mode === 'light' ? 'light' : 'dark'
-          document.documentElement.dataset.mica =
-            localStorage.getItem('self-agent.mica') === 'off' ? 'off' : 'on'
+          mode = localStorage.getItem('self-agent.theme') || 'system'
+          mica = localStorage.getItem('self-agent.mica') === 'off' ? 'off' : 'on'
         } catch (e) {
-          document.documentElement.dataset.theme = 'dark'
-          document.documentElement.dataset.mica = 'on'
+          /* 隐私模式等 localStorage 不可用时用默认值 */
         }
+        var preferDark = false
+        try {
+          preferDark = window.matchMedia('(prefers-color-scheme: dark)').matches
+        } catch (e) {
+          /* 老浏览器不支持时按浅色处理 */
+        }
+        var dark = mode === 'dark' || (mode === 'system' && preferDark)
+        root.dataset.theme = dark ? 'dark' : 'light'
+        root.dataset.mica = mica
+        root.style.colorScheme = dark ? 'dark' : 'light'
+        root.style.background = dark ? '#0c1714' : '#d0e2db'
       })()
     </script>
   </head>
