@@ -1,4 +1,5 @@
 import {
+  ApiOutlined,
   ApartmentOutlined,
   CheckOutlined,
   CloseOutlined,
@@ -36,6 +37,7 @@ import type { ColumnsType } from 'antd/es/table'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 
 import EmptyState from '../components/EmptyState'
+import McpTokenPanel from '../components/McpTokenPanel'
 import PermissionMatrixPanel from '../components/PermissionMatrixPanel'
 import PageContainer from '../components/PageContainer'
 import PageTabs from '../components/PageTabs'
@@ -1328,6 +1330,12 @@ export default function TeamPage() {
       label: `对外接口密钥（${activeKeyCount}）`,
       icon: <KeyOutlined />,
       children: keysTab,
+    },
+    {
+      key: 'mcp',
+      label: 'MCP 令牌',
+      icon: <ApiOutlined />,
+      children: <McpTokenPanel />,
     },
     {
       key: 'matrix',

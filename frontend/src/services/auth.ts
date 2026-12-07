@@ -253,3 +253,34 @@ export async function createApiKey(
 export async function revokeApiKey(keyId: string): Promise<void> {
   await requestJson<void>(`/api-keys/${encodeURIComponent(keyId)}`, { method: 'DELETE' })
 }
+
+export interface McpToken {
+  token_id: string
+  user_id: string
+  label: string
+  scopes: string[]
+  created_at: string
+  last_used_at: string | null
+  revoked_at: string | null
+}
+
+export async function listMcpTokens(userId?: string): Promise<McpToken[]> {
+  const suffix = userId ? `?user_id=${encodeURIComponent(userId)}` : ''
+  const data = await requestJson<{ items: McpToken[] }>(`/mcp-tokens${suffix}`)
+  return data.items
+}
+
+export async function createMcpToken(
+  label: string,
+  scopes: string[],
+  userId?: string,
+): Promise<McpToken & { token: string }> {
+  return requestJson<McpToken & { token: string }>('/mcp-tokens', {
+    method: 'POST',
+    body: JSON.stringify({ label, scopes, user_id: userId }),
+  })
+}
+
+export async function revokeMcpToken(tokenId: string): Promise<void> {
+  await requestJson<void>(`/mcp-tokens/${encodeURIComponent(tokenId)}`, { method: 'DELETE' })
+}

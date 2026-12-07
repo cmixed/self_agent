@@ -132,7 +132,7 @@ function MemorySkeleton() {
 function TeamSkeleton() {
   return (
     <div className="page-skeleton page-skeleton--team" aria-hidden="true">
-      <Tabs count={5} wide />
+      <Tabs count={7} wide />
       <div className="sk-card sk-card--panel">
         <Table rows={5} />
       </div>
