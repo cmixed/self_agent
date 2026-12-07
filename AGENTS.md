@@ -813,6 +813,7 @@ categories            # 知识库类别（多标签）
 document_categories   # 文档 ↔ 类别映射（文档本体在 Chroma）
 collections           # 资料集：若干知识库的聚合容器（只组织 + 批量授权入口）
 collection_kbs        # 资料集 ↔ 知识库映射
+mcp_tokens            # MCP 专用令牌：外部 AI 客户端接入，按 scope 限权
 ```
 
 资料集（`collections` / `collection_kbs`）只把若干库组织在一起、提供批量授权入口，
@@ -1289,6 +1290,10 @@ POST   /api/collections/{id}/kbs            加库
 DELETE /api/collections/{id}/kbs/{kb_id}    移出库
 POST   /api/collections/{id}/grant          批量授权（展开成每组一库一条共享）
 GET    /api/access/matrix?subject_id=...    成员权限矩阵（管理员或本人）
+
+GET    /api/mcp-tokens                      MCP 令牌列表
+POST   /api/mcp-tokens                      签发（默认只读 scope）
+DELETE /api/mcp-tokens/{id}                 吊销
 ```
 
 推荐：

@@ -279,6 +279,27 @@ write ⇒ read ⇒ list ⇒ search      # 高能力自动补齐低能力
   的只读视图（含来源并集结果）；前端逐行勾选后批量调用 `create_share`，
   每次只改直接授权，不会覆盖通过分组获得的能力（那部分要去共享记录里撤销）。
 
+### 4.12.2 MCP 外部客户端接入
+
+`app/mcp/server.py` 提供 MCP Server（mcp 2.x 的 `MCPServer`，stdio 传输），
+让 Claude Desktop / Cursor 等外部 AI 客户端管理成员与分组：
+
+- **鉴权**：客户端用 `MCP_TOKEN` 环境变量传入专用令牌（sha256 摘要入库），
+  `McpTokenService.authenticate` 解析出成员身份 + scope；令牌所属成员即身份，
+  可见范围照旧按该成员结算，不因「是 AI 调用」而放宽。
+- **scope**：`read`（默认）、`group:write`、`member:write`；授予写权限时自动
+  包含 `read`。工具入口统一用 `_require` 把 scope 拒绝转成 `ToolError`，
+  确保错误原因能回传给模型（普通 `ValueError` 会被 MCP 2.x 包装成通用错误）。
+- **工具**：只读 4 个（列组 / 列成员 / 查组成员）、分组写 5 个（建改组、拉人、
+  移除、改角色）、成员导入 2 个（预览 + 确认）。全部复用既有 service，
+  MCP 层不重写业务逻辑。
+- **成员导入两段式**：`preview_import_members` 返回 will_create / will_skip /
+  will_assign 与 TTL token，不写数据；`confirm_import_members` 一次性消费 token
+  后逐条建账号、逐条入组，不回滚已成功项。支持「建新账号」与「把已有成员
+  拉入分组」两种，口令可指定或自动生成（随机口令只在确认结果返回一次）。
+- **生命周期**：stdio 进程独立初始化 SQLite 并 bootstrap 管理员；
+  Python 3.14 的 `mcp>=2.3` 中 `FastMCP` 已改名 `MCPServer`。
+
 ### 4.13 导航与搜索分层
 
 前端只保留一套导航分层，避免同一个动作在顶栏、dock、侧栏重复出现：

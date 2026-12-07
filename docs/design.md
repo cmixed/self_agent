@@ -162,7 +162,7 @@ Dock        当前页操作 + 页内搜索 + 返回 / 帮助 / 主题 + 任务�
   workspace（创建大卡 + 三预设卡）、knowledge（左栏 + 右表格）、presets
   （PageTabs + 预设卡网格）、history（搜索条 + PageTabs + 表格卡）、skills
   （PageTabs + 两列技能卡）、memory（PageTabs + 无表头列表卡）、team
-  （六项 PageTabs + 表格卡）、providers（表格卡 + 模板卡）、settings
+  （七项 PageTabs + 表格卡）、providers（表格卡 + 模板卡）、settings
   （PageTabs + 窄表单卡）。带分区的页面骨架必须含 tabbar 占位，否则替换时
   顶栏与内容区会错位。骨架块只用 `--ws-*` 角色，形态与真实内容对齐，
   切页时不跳高度。

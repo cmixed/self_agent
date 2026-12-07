@@ -124,3 +124,32 @@ GET    /api/access/matrix?subject_id=...     成员权限矩阵（管理员或�
 资料集不参与权限结算，只把若干库聚合起来供批量授权；展开后的每条共享都是
 普通 `kb_shares`，沿用审批流并可按库单独撤销。权限矩阵只反映当前可见范围，
 写入仍通过 `create_share` 逐条提交。
+
+## 10. MCP 外部客户端接入
+
+外部 AI 客户端（Claude Desktop / Cursor）通过 stdio 启动 MCP Server，
+环境变量 `MCP_TOKEN` 传入在「团队管理 → MCP 令牌」签发的专用令牌。
+
+启动命令（在 backend 目录）：
+
+```text
+MCP_TOKEN=mcp-xxx uv run python -m app.mcp.server
+```
+
+令牌 scope：`read`（默认，只读）、`group:write`（分组管理）、
+`member:write`（成员导入）。授予写权限时自动包含 `read`。
+令牌所属成员即身份，可见范围照旧按成员结算。
+
+管理工具（浏览器登录态）：
+
+```text
+GET    /api/mcp-tokens
+POST   /api/mcp-tokens
+DELETE /api/mcp-tokens/{id}
+```
+
+MCP 工具：list_groups / list_members / get_group_members /
+create_group / update_group / add_group_member / remove_group_member /
+set_group_role / preview_import_members / confirm_import_members。
+
+成员导入必须两步：先 preview 得到 token 与计划，确认后 confirm 才写入。

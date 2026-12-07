@@ -270,3 +270,31 @@ cd frontend && npm run check && npm test && npm run build
 ```
 
 后端 677 passed（新增仓储 3 例 + API 3 例）；前端 155 passed；构建通过。
+
+### 新增：MCP 接口让外部 AI 客户端管理成员与分组
+
+- 项目已声明 `mcp>=2.3.0` 依赖但从未使用；本次落地为 stdio MCP Server
+  （`app/mcp/server.py`，2.x 中 `FastMCP` 已改名 `MCPServer`）。
+- 新增 `mcp_tokens` 表与签发/吊销 API：三档 scope（`read` 默认 /
+  `group:write` / `member:write`），写权限自动包含只读。令牌只存摘要，
+  所属成员即身份，可见范围照旧按成员结算，不因 AI 调用而放宽。
+- 10 个工具：只读 4 个、分组写 5 个、成员导入 2 个（预览+确认）。
+  全部薄封装既有 service，不重写业务逻辑。
+- 成员导入同时支持「批量建账号」与「批量把已有成员拉入分组」：
+  preview 返回计划与 TTL token 不写数据，confirm 一次性消费后逐条执行，
+  不回滚已成功项；随机口令只在确认结果返回一次。
+- 错误统一用 `ToolError` 抛出：MCP 2.x 会把普通 `ValueError` 包装成
+  通用错误，模型看不到「缺少 group:write」的原因。
+
+**为什么**：用户希望外部 AI 客户端代管团队分组与成员导入。用专用令牌
++ scope 而非复用无 scope 的 API Key，避免管理员密钥明文存进客户端配置
+后等于交出全权限；两段式导入让 AI 必须把计划念给用户确认后才写入。
+
+**验证**：
+
+```text
+cd backend && uv run ruff format --check . && uv run ruff check . && uv run pyright && uv run pytest -q
+cd frontend && npm run check && npm test && npm run build
+```
+
+后端 683 passed（新增 6 例 MCP 测试）；前端 155 passed；构建通过。
