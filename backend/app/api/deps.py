@@ -25,6 +25,7 @@ from app.memory.api_keys import ApiKeyRepository
 from app.memory.collections import CollectionRepository
 from app.memory.groups import GroupRepository
 from app.memory.knowledge import KnowledgeRepository
+from app.memory.mcp_tokens import McpTokenRepository
 from app.memory.repository import MemoryRepository, TaskRepository
 from app.memory.sqlite import SqliteDatabase
 from app.memory.users import ROLE_ADMIN, STATUS_ACTIVE, UserRecord, UserRepository
@@ -41,6 +42,7 @@ from app.services.email_service import EmailService
 from app.services.group_service import GroupService
 from app.services.knowledge_package_service import KnowledgePackageService
 from app.services.knowledge_service import KnowledgeService
+from app.services.mcp_token_service import McpTokenService
 from app.services.memory_package_service import MemoryPackageService
 from app.services.memory_service import MemoryService
 from app.services.preset_package_service import PresetPackageService
@@ -322,6 +324,15 @@ def build_api_key_service() -> ApiKeyService:
     if _api_key_service is None:
         _api_key_service = ApiKeyService(build_api_key_repository(), build_user_repository())
     return _api_key_service
+
+
+def build_mcp_token_repository() -> McpTokenRepository:
+    return McpTokenRepository(build_database())
+
+
+def build_mcp_token_service() -> McpTokenService:
+    """MCP 专用令牌：按 scope 限制外部 AI 客户端可调用的工具。"""
+    return McpTokenService(build_mcp_token_repository(), build_user_repository())
 
 
 def get_api_key_user(

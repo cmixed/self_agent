@@ -27,6 +27,7 @@ from app.api import (
     groups,
     health,
     knowledge,
+    mcp_tokens,
     members,
     memory,
     presets,
@@ -192,6 +193,7 @@ def create_app() -> FastAPI:
     app.include_router(auth.router)
     app.include_router(members.router)
     app.include_router(api_keys.router)
+    app.include_router(mcp_tokens.router)
     app.include_router(public.router)
     app.include_router(settings_api.router)
     app.include_router(skills.router)

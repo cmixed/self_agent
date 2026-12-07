@@ -42,6 +42,30 @@ class PublicTaskRequest(BaseModel):
     )
 
 
+class McpTokenCreateRequest(BaseModel):
+    label: str = ""
+    user_id: str | None = None
+    scopes: list[str] = Field(default_factory=lambda: ["read"])
+
+
+class McpTokenOut(BaseModel):
+    token_id: str
+    user_id: str
+    label: str
+    scopes: list[str]
+    created_at: str
+    last_used_at: str | None = None
+    revoked_at: str | None = None
+
+
+class McpTokenCreated(McpTokenOut):
+    token: str
+
+
+class McpTokenListResponse(BaseModel):
+    items: list[McpTokenOut]
+
+
 class PublicTaskCreated(BaseModel):
     task_id: str
     status: str = "running"

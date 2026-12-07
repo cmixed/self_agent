@@ -269,6 +269,21 @@ CREATE TABLE IF NOT EXISTS app_meta (
     key   TEXT PRIMARY KEY,
     value TEXT NOT NULL
 );
+
+-- MCP 专用令牌：外部 AI 客户端接入，按 scope 限制可调用的工具。
+-- 与 api_keys 分开：API Key 是「密钥所属成员的全权限」，MCP token 默认只读。
+CREATE TABLE IF NOT EXISTS mcp_tokens (
+    token_id    TEXT PRIMARY KEY,
+    user_id     TEXT NOT NULL,
+    label       TEXT NOT NULL DEFAULT '',
+    scopes      TEXT NOT NULL DEFAULT '["read"]',
+    token_hash  TEXT NOT NULL UNIQUE,
+    created_at  TEXT NOT NULL,
+    last_used_at TEXT,
+    revoked_at  TEXT
+);
+
+CREATE INDEX IF NOT EXISTS idx_mcp_tokens_user ON mcp_tokens(user_id);
 """
 
 # 幂等迁移：仅新增列/表，不改写既有数据（本项目首个迁移，见 AGENTS.md §13）。
