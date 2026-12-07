@@ -222,3 +222,41 @@ async def test_mcp_member_import_preview_and_confirm(
     assert len(confirmed[0]["created"]) == 1
     assert confirmed[0]["assigned"][0]["group_id"] == group.group_id
     assert users.get_by_username("alice") is not None
+
+
+async def test_mcp_state_tools(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """whoami / get_group / get_member：让 AI 先确认身份与现状。"""
+    users, admin = _make_admin(tmp_path)
+    member = _make_member(users, "carol")
+    service = _token_service(users)
+    _, raw = service.issue(
+        user_id=admin.user_id,
+        label="state",
+        scopes=(SCOPE_GROUP_WRITE,),
+        actor=admin,
+    )
+    monkeypatch.setenv("MCP_TOKEN", raw)
+
+    group_service = build_group_service()
+    monkeypatch.setattr(mcp_module, "build_mcp_token_service", lambda: service)
+    monkeypatch.setattr(mcp_module, "build_group_service", lambda: group_service)
+    monkeypatch.setattr(mcp_module, "build_user_repository", lambda: users)
+
+    server = mcp_module.build_mcp_server()
+
+    who = await _call(server, "whoami", {})
+    assert who[0]["is_admin"] is True
+    assert who[0]["can_group_write"] is True
+    assert who[0]["can_member_write"] is False
+
+    created = await _call(server, "create_group", {"name": "状态组"})
+    group_id = created[0]["group_id"]
+    detail = await _call(server, "get_group", {"group_id": group_id})
+    assert detail[0]["name"] == "状态组"
+    assert detail[0]["member_count"] == 1
+    assert "members" not in detail[0]
+
+    found = await _call(server, "get_member", {"username": "carol"})
+    assert found[0]["display_name"] == "Carol"
+    record = users.get_by_id(found[0]["user_id"])
+    assert record is not None and record.user_id == member.user_id

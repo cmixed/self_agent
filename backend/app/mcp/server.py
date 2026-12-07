@@ -81,7 +81,8 @@ def build_mcp_server() -> MCPServer:
     server = MCPServer(
         name="self-agent-team",
         instructions=(
-            "团队知识库助手的成员与分组管理工具。先用 list_* 了解现状，再执行写操作。"
+            "团队知识库助手的成员与分组管理工具。先调 whoami 确认身份与权限，"
+            "再用 list_* 了解现状，最后执行写操作。"
             "成员导入分两步：preview_import_members 给出预览，"
             "确认后调用 confirm_import_members。"
         ),
@@ -91,11 +92,83 @@ def build_mcp_server() -> MCPServer:
     # ---------- 只读工具 ----------
 
     @server.tool()
+    def whoami() -> dict[str, Any]:
+        """先查这个：当前令牌的成员身份、角色、是否为管理员、已授予的 scope。
+
+        AI 应在任何写操作之前调用，据此判断自己能做什么，避免盲试被拒。
+        """
+        identity = _identity()
+        user = identity.user
+        return {
+            "user_id": user.user_id,
+            "username": user.username,
+            "display_name": user.display_name,
+            "role": user.role,
+            "is_admin": user.is_admin,
+            "scopes": list(identity.scopes),
+            "can_group_write": identity.allows(SCOPE_GROUP_WRITE),
+            "can_member_write": identity.allows(SCOPE_MEMBER_WRITE),
+        }
+
+    @server.tool()
     def list_groups() -> list[dict[str, Any]]:
         """列出当前成员可见的分组，含成员数与待审批数。"""
         identity = _identity()
         _require(identity, "read")
         return build_group_service().list_groups(identity.user)
+
+    @server.tool()
+    def get_group(group_id: str) -> dict[str, Any]:
+        """查看单个分组详情（名称 / 说明 / 人数 / 待审批 / 我的角色），不含成员名单。"""
+        identity = _identity()
+        _require(identity, "read")
+        groups = build_group_service().list_groups(identity.user)
+        group = next((item for item in groups if item.get("group_id") == group_id), None)
+        if group is None:
+            raise ToolError("分组不存在或不可见")
+        return {
+            key: group.get(key)
+            for key in (
+                "group_id",
+                "name",
+                "description",
+                "created_by_name",
+                "member_count",
+                "pending_count",
+                "my_role",
+                "can_manage",
+            )
+        }
+
+    @server.tool()
+    def get_member(user_id: str = "", username: str = "") -> dict[str, Any]:
+        """按 user_id 或 username 查单个成员（仅管理员）；导入前用它确认是否已存在。"""
+        identity = _identity()
+        _require(identity, "read")
+        _require_admin(identity)
+        if not user_id and not username:
+            raise ToolError("请提供 user_id 或 username")
+        users = build_user_repository().list_all()
+        user = next(
+            (
+                item
+                for item in users
+                if (user_id and item.user_id == user_id) or (username and item.username == username)
+            ),
+            None,
+        )
+        if user is None:
+            raise ToolError("成员不存在")
+        return {
+            "user_id": user.user_id,
+            "username": user.username,
+            "display_name": user.display_name,
+            "email": user.email,
+            "role": user.role,
+            "status": user.status,
+            "created_at": user.created_at,
+            "last_login_at": user.last_login_at,
+        }
 
     @server.tool()
     def list_members() -> list[dict[str, Any]]:
