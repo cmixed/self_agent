@@ -301,3 +301,22 @@ cd frontend && npm run check && npm test && npm run build
 
 **实测**：用官方 client SDK 起 stdio 子进程跑通全链路——whoami → 建组 →
 成员导入预览 → 确认（建账号并入组）→ 查组成员/组详情/成员。
+
+### 修复：团队页七个标签溢出裁切，深色复选框不可辨
+
+- 新增「MCP 令牌」后团队页共 7 个标签，1440 宽下总宽超出容器约 20px，
+  横向滚动使首个「成员（1）」左缘被切掉（深浅两色都复现）。
+  把「对外接口密钥」缩短为「接口密钥」，总宽回落到容器内，首项完整。
+- 深色下 antd 复选框默认边框与底色过于接近，未选中项几乎看不见。
+  用 `html[data-theme='dark'] .ant-checkbox-inner` 提到 `--ant-color-text-tertiary`；
+  必须用主题属性选择器，因为 antd 样式运行时注入、顺序在后，同特异性会覆盖。
+
+**验证方式**：Playwright + Chromium 真实登录截图，覆盖深浅两色、七个标签、
+签发弹窗与复选框；并用真实 DeepSeek Key 跑一次 `brief + 不检索` 最小任务
+（completed，107 字，模型如实标注「未提供检索资料，仅依据通用知识作答」）。
+
+```text
+cd frontend && npm run check && npm test && npm run build
+```
+
+前端 155 passed；构建通过。
