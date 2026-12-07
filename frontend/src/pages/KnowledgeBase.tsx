@@ -45,6 +45,7 @@ import {
 import type { TableProps, UploadProps } from 'antd'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 
+import CollectionPanel from '../components/CollectionPanel'
 import EmptyState from '../components/EmptyState'
 import ErrorNotice from '../components/ErrorNotice'
 import ImportPreviewModal from '../components/ImportPreviewModal'
@@ -151,7 +152,7 @@ export default function KnowledgeBasePage() {
   const [groups, setGroups] = useState<GroupItem[]>([])
   const [members, setMembers] = useState<Member[]>([])
   const [graph, setGraph] = useState<ShareGraphData | null>(null)
-  const [viewMode, setViewMode] = useState<'files' | 'graph'>('files')
+  const [viewMode, setViewMode] = useState<'files' | 'graph' | 'collections'>('files')
   // 首帧就进入加载态：避免先闪「还没有文档」的空态
   const [loading, setLoading] = useState(true)
   const [uploadingCount, setUploadingCount] = useState(0)
@@ -704,10 +705,11 @@ export default function KnowledgeBasePage() {
       <PageTabs
         label="知识库视图"
         activeKey={viewMode}
-        onChange={(key) => setViewMode(key as 'files' | 'graph')}
+        onChange={(key) => setViewMode(key as 'files' | 'graph' | 'collections')}
         items={[
           { key: 'files', label: '文件' },
           { key: 'graph', label: '共享关系图' },
+          { key: 'collections', label: '资料集' },
         ]}
         extra={
           <>
@@ -724,7 +726,9 @@ export default function KnowledgeBasePage() {
         }
       />
 
-      {viewMode === 'graph' ? (
+      {viewMode === 'collections' ? (
+        <CollectionPanel kbs={kbs} groups={groups} members={members} />
+      ) : viewMode === 'graph' ? (
         <Card
           title="共享关系图"
           extra={

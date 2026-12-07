@@ -716,3 +716,48 @@ export interface TaskEvent {
   memory_updates?: MemoryUpdates | null
   result?: TaskResult
 }
+
+/** 资料集：知识库的聚合容器，只组织与批量授权，不参与能力结算 */
+export interface CollectionItem {
+  collection_id: string
+  name: string
+  description: string
+  owner_id: string
+  owner_name: string
+  kb_ids: string[]
+  kb_count: number
+  can_manage: boolean
+  created_at: string
+  updated_at: string
+}
+
+export interface CollectionGrantResult {
+  kb_id: string
+  share_id?: string | null
+  status?: string
+  caps?: DocumentCaps | null
+  error?: string | null
+  error_status?: number | null
+}
+
+/** 权限矩阵：某个成员 × 知识库 × 文档的能力视图 */
+export interface MatrixDocument {
+  document_id: string
+  filename: string
+  caps: DocumentCaps
+  caps_label: string
+}
+
+export interface MatrixKb {
+  kb_id: string
+  kb_name: string
+  caps: DocumentCaps
+  caps_label: string
+  documents: MatrixDocument[]
+}
+
+export interface PermissionMatrix {
+  subject_id: string
+  subject_name: string
+  items: MatrixKb[]
+}

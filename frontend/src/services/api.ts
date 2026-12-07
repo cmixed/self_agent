@@ -3,6 +3,8 @@ import type {
   ChatMessage,
   CategoryInfo,
   CategoryListResponse,
+  CollectionGrantResult,
+  CollectionItem,
   ChatResponse,
   DocumentCaps,
   DocumentInfo,
@@ -24,6 +26,7 @@ import type {
   PresetListResponse,
   ModelListResponse,
   OutputMode,
+  PermissionMatrix,
   ProviderInfo,
   ProviderListResponse,
   ProviderProbeResponse,
@@ -441,6 +444,75 @@ export function decideShare(shareId: string, approve: boolean, note = ''): Promi
 
 export function revokeShare(shareId: string): Promise<void> {
   return invalidateAfter(request<void>(`/shares/${shareId}`, { method: 'DELETE' }))
+}
+
+// --- 资料集与权限矩阵 ---
+
+export function listCollections(): Promise<{ items: CollectionItem[] }> {
+  return request<{ items: CollectionItem[] }>('/collections')
+}
+
+export function createCollection(payload: {
+  name: string
+  description?: string
+}): Promise<CollectionItem> {
+  return invalidateAfter(
+    request<CollectionItem>('/collections', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    }),
+  )
+}
+
+export function updateCollection(
+  collectionId: string,
+  payload: { name?: string; description?: string },
+): Promise<CollectionItem> {
+  return invalidateAfter(
+    request<CollectionItem>(`/collections/${collectionId}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    }),
+  )
+}
+
+export function deleteCollection(collectionId: string): Promise<void> {
+  return invalidateAfter(request<void>(`/collections/${collectionId}`, { method: 'DELETE' }))
+}
+
+export function addCollectionKb(collectionId: string, kbId: string): Promise<CollectionItem> {
+  return invalidateAfter(
+    request<CollectionItem>(`/collections/${collectionId}/kbs`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ kb_id: kbId }),
+    }),
+  )
+}
+
+export function removeCollectionKb(collectionId: string, kbId: string): Promise<CollectionItem> {
+  return invalidateAfter(
+    request<CollectionItem>(`/collections/${collectionId}/kbs/${kbId}`, { method: 'DELETE' }),
+  )
+}
+
+export function grantCollection(
+  collectionId: string,
+  payload: CreateSharePayload,
+): Promise<{ items: CollectionGrantResult[] }> {
+  return invalidateAfter(
+    request<{ items: CollectionGrantResult[] }>(`/collections/${collectionId}/grant`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    }),
+  )
+}
+
+export function getPermissionMatrix(subjectId: string): Promise<PermissionMatrix> {
+  return request<PermissionMatrix>(`/access/matrix?subject_id=${encodeURIComponent(subjectId)}`)
 }
 
 export function updateShare(shareId: string, caps: DocumentCaps): Promise<ShareItem> {

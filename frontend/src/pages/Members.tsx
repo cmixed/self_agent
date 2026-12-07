@@ -6,6 +6,7 @@ import {
   EditOutlined,
   KeyOutlined,
   PlusOutlined,
+  SafetyCertificateOutlined,
   SafetyOutlined,
   ShareAltOutlined,
   TeamOutlined,
@@ -35,6 +36,7 @@ import type { ColumnsType } from 'antd/es/table'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 
 import EmptyState from '../components/EmptyState'
+import PermissionMatrixPanel from '../components/PermissionMatrixPanel'
 import PageContainer from '../components/PageContainer'
 import PageTabs from '../components/PageTabs'
 import ShareGraph from '../components/ShareGraph'
@@ -1326,6 +1328,12 @@ export default function TeamPage() {
       label: `对外接口密钥（${activeKeyCount}）`,
       icon: <KeyOutlined />,
       children: keysTab,
+    },
+    {
+      key: 'matrix',
+      label: '权限矩阵',
+      icon: <SafetyCertificateOutlined />,
+      children: <PermissionMatrixPanel />,
     },
   ]
 
