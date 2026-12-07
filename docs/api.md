@@ -148,8 +148,12 @@ POST   /api/mcp-tokens
 DELETE /api/mcp-tokens/{id}
 ```
 
-MCP 工具：list_groups / list_members / get_group_members /
-create_group / update_group / add_group_member / remove_group_member /
-set_group_role / preview_import_members / confirm_import_members。
+MCP 工具：whoami / list_groups / get_group / get_member / list_members /
+get_group_members / create_group / update_group / add_group_member /
+remove_group_member / set_group_role / preview_import_members /
+confirm_import_members。
+
+建议调用顺序：whoami 确认身份与 scope → list_* 了解现状 → 写操作；
+成员导入先 preview 再 confirm。
 
 成员导入必须两步：先 preview 得到 token 与计划，确认后 confirm 才写入。

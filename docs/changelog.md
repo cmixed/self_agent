@@ -297,4 +297,7 @@ cd backend && uv run ruff format --check . && uv run ruff check . && uv run pyri
 cd frontend && npm run check && npm test && npm run build
 ```
 
-后端 683 passed（新增 6 例 MCP 测试）；前端 155 passed；构建通过。
+后端 684 passed（新增 7 例 MCP 测试）；前端 98 文件 check/build 全过。
+
+**实测**：用官方 client SDK 起 stdio 子进程跑通全链路——whoami → 建组 →
+成员导入预览 → 确认（建账号并入组）→ 查组成员/组详情/成员。

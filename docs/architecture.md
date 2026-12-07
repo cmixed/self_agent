@@ -290,9 +290,10 @@ write ⇒ read ⇒ list ⇒ search      # 高能力自动补齐低能力
 - **scope**：`read`（默认）、`group:write`、`member:write`；授予写权限时自动
   包含 `read`。工具入口统一用 `_require` 把 scope 拒绝转成 `ToolError`，
   确保错误原因能回传给模型（普通 `ValueError` 会被 MCP 2.x 包装成通用错误）。
-- **工具**：只读 4 个（列组 / 列成员 / 查组成员）、分组写 5 个（建改组、拉人、
-  移除、改角色）、成员导入 2 个（预览 + 确认）。全部复用既有 service，
-  MCP 层不重写业务逻辑。
+- **工具（13 个）**：状态 4 个（whoami / get_group / get_member / get_group_members）、
+  列表 2 个（list_groups / list_members）、分组写 5 个（建改组、拉人、移除、改角色）、
+  成员导入 2 个（预览 + 确认）。全部复用既有 service，MCP 层不重写业务逻辑。
+  服务 `instructions` 明确要求先 `whoami` 确认身份与 scope 再写，避免 AI 盲试被拒。
 - **成员导入两段式**：`preview_import_members` 返回 will_create / will_skip /
   will_assign 与 TTL token，不写数据；`confirm_import_members` 一次性消费 token
   后逐条建账号、逐条入组，不回滚已成功项。支持「建新账号」与「把已有成员
