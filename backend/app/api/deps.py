@@ -22,6 +22,7 @@ from app.embedding.factory import get_embedding_provider
 from app.llm.base import LLMProvider
 from app.llm.factory import get_llm
 from app.memory.api_keys import ApiKeyRepository
+from app.memory.collections import CollectionRepository
 from app.memory.groups import GroupRepository
 from app.memory.knowledge import KnowledgeRepository
 from app.memory.repository import MemoryRepository, TaskRepository
@@ -34,6 +35,7 @@ from app.services.access import AccessService
 from app.services.api_key_service import ApiKeyService
 from app.services.backup_service import BackupService
 from app.services.category_service import CategoryService
+from app.services.collection_service import CollectionService
 from app.services.document_service import DocumentService
 from app.services.email_service import EmailService
 from app.services.group_service import GroupService
@@ -155,6 +157,22 @@ def build_group_service() -> GroupService:
     )
 
 
+def build_collection_repository() -> CollectionRepository:
+    return CollectionRepository(build_database())
+
+
+def build_collection_service() -> CollectionService:
+    """资料集只聚合库、不参与能力结算；批量授权复用 KnowledgeService 的审批流。"""
+    return CollectionService(
+        build_collection_repository(),
+        build_knowledge_repository(),
+        build_user_repository(),
+        build_access_service(),
+        build_knowledge_service(),
+        build_document_service(),
+    )
+
+
 # --- FastAPI 依赖包装 ---
 
 
@@ -180,6 +198,10 @@ def get_knowledge_service() -> KnowledgeService:
 
 def get_group_service() -> GroupService:
     return build_group_service()
+
+
+def get_collection_service() -> CollectionService:
+    return build_collection_service()
 
 
 def build_database() -> SqliteDatabase:

@@ -240,6 +240,30 @@ CREATE TABLE IF NOT EXISTS kb_shares (
 CREATE INDEX IF NOT EXISTS idx_kb_shares_kb ON kb_shares(kb_id, status);
 CREATE INDEX IF NOT EXISTS idx_kb_shares_subject ON kb_shares(subject_type, subject_id, status);
 
+-- 资料集（knowledge collection）：若干知识库的**聚合容器**，只负责组织和批量授权入口。
+-- 关键：它不承载权限、不参与能力结算。对资料集授权会展开成组内每个库的一条
+-- 普通 kb_shares，撤销也走既有 revoke_share——保持「组合优于继承」（§4.1 / §11）。
+CREATE TABLE IF NOT EXISTS collections (
+    collection_id TEXT PRIMARY KEY,
+    name          TEXT NOT NULL,
+    description   TEXT NOT NULL DEFAULT '',
+    owner_id      TEXT NOT NULL,
+    created_at    TEXT NOT NULL,
+    updated_at    TEXT NOT NULL
+);
+
+CREATE UNIQUE INDEX IF NOT EXISTS idx_collections_name ON collections(name);
+
+-- 资料集 ↔ 知识库映射：一个库可属于多个资料集；删除资料集只清映射，库保留。
+CREATE TABLE IF NOT EXISTS collection_kbs (
+    collection_id TEXT NOT NULL REFERENCES collections(collection_id) ON DELETE CASCADE,
+    kb_id         TEXT NOT NULL REFERENCES knowledge_bases(kb_id) ON DELETE CASCADE,
+    added_at      TEXT NOT NULL,
+    PRIMARY KEY (collection_id, kb_id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_collection_kbs_kb ON collection_kbs(kb_id);
+
 -- 轻量元数据（如「默认预设是否已写入」）：让「删空预设」不会被重启后重新 seed
 CREATE TABLE IF NOT EXISTS app_meta (
     key   TEXT PRIMARY KEY,

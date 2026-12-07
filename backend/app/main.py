@@ -21,6 +21,7 @@ from app.api import (
     backup,
     categories,
     chat,
+    collections,
     documents,
     email,
     groups,
@@ -205,6 +206,8 @@ def create_app() -> FastAPI:
     app.include_router(documents.router)
     app.include_router(knowledge.router)
     app.include_router(knowledge.share_router)
+    app.include_router(collections.router)
+    app.include_router(collections.matrix_router)
     app.include_router(groups.router)
     app.include_router(memory.router)
     register_exception_handlers(app)

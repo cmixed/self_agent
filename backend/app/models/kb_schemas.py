@@ -166,3 +166,78 @@ class GraphResponse(BaseModel):
     nodes: list[GraphNode] = Field(default_factory=list)
     edges: list[GraphEdge] = Field(default_factory=list)
     pending_count: int = 0
+
+
+# --- 资料集：知识库的聚合容器（只组织 + 批量授权，不参与能力结算）---
+
+
+class CollectionOut(BaseModel):
+    collection_id: str
+    name: str
+    description: str = ""
+    owner_id: str
+    owner_name: str = ""
+    kb_ids: list[str] = Field(default_factory=list)
+    kb_count: int = 0
+    can_manage: bool = False
+    created_at: str = ""
+    updated_at: str = ""
+
+
+class CollectionListResponse(BaseModel):
+    items: list[CollectionOut] = Field(default_factory=list)
+
+
+class CreateCollectionRequest(BaseModel):
+    name: str = Field(min_length=1, max_length=40)
+    description: str = Field(default="", max_length=200)
+
+
+class UpdateCollectionRequest(BaseModel):
+    name: str | None = Field(default=None, min_length=1, max_length=40)
+    description: str | None = Field(default=None, max_length=200)
+
+
+class AddCollectionKbRequest(BaseModel):
+    kb_id: str
+
+
+class CollectionGrantRequest(BaseModel):
+    subject_type: SubjectType
+    subject_id: str
+    caps: DocumentCaps = Field(default_factory=lambda: DocumentCaps(search=True))
+    reason: str = Field(default="", max_length=200)
+
+
+class GrantResult(BaseModel):
+    kb_id: str
+    share_id: str | None = None
+    status: str = ""
+    caps: DocumentCaps | None = None
+    error: str | None = None
+    error_status: int | None = None
+
+
+class CollectionGrantResponse(BaseModel):
+    items: list[GrantResult] = Field(default_factory=list)
+
+
+class MatrixDocument(BaseModel):
+    document_id: str
+    filename: str
+    caps: DocumentCaps
+    caps_label: str = ""
+
+
+class MatrixKb(BaseModel):
+    kb_id: str
+    kb_name: str
+    caps: DocumentCaps
+    caps_label: str = ""
+    documents: list[MatrixDocument] = Field(default_factory=list)
+
+
+class PermissionMatrix(BaseModel):
+    subject_id: str
+    subject_name: str = ""
+    items: list[MatrixKb] = Field(default_factory=list)
