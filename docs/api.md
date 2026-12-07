@@ -105,3 +105,22 @@ if state["status"] == "completed":
 - 任务取消接口（`POST /api/v1/tasks/{id}/cancel`）
 - 结果同时返回引用来源清单（`sources`）
 - 限流（当前依赖 API Key 吊销，未做 QPS 限制）
+
+## 9. 资料集与权限矩阵（会话内接口）
+
+以下接口走浏览器登录态，不属于 API Key 对外接口：
+
+```text
+GET    /api/collections                     资料集列表
+POST   /api/collections                     建集（名称唯一）
+PATCH  /api/collections/{id}                改名 / 说明
+DELETE /api/collections/{id}                 删除（只清映射，库与共享保留）
+POST   /api/collections/{id}/kbs             加库
+DELETE /api/collections/{id}/kbs/{kb_id}     移出库
+POST   /api/collections/{id}/grant           批量授权：展开成组内每库一条共享
+GET    /api/access/matrix?subject_id=...     成员权限矩阵（管理员或本人）
+```
+
+资料集不参与权限结算，只把若干库聚合起来供批量授权；展开后的每条共享都是
+普通 `kb_shares`，沿用审批流并可按库单独撤销。权限矩阵只反映当前可见范围，
+写入仍通过 `create_share` 逐条提交。

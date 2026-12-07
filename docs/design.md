@@ -162,7 +162,7 @@ Dock        当前页操作 + 页内搜索 + 返回 / 帮助 / 主题 + 任务�
   workspace（创建大卡 + 三预设卡）、knowledge（左栏 + 右表格）、presets
   （PageTabs + 预设卡网格）、history（搜索条 + PageTabs + 表格卡）、skills
   （PageTabs + 两列技能卡）、memory（PageTabs + 无表头列表卡）、team
-  （五项 PageTabs + 表格卡）、providers（表格卡 + 模板卡）、settings
+  （六项 PageTabs + 表格卡）、providers（表格卡 + 模板卡）、settings
   （PageTabs + 窄表单卡）。带分区的页面骨架必须含 tabbar 占位，否则替换时
   顶栏与内容区会错位。骨架块只用 `--ws-*` 角色，形态与真实内容对齐，
   切页时不跳高度。
@@ -253,3 +253,15 @@ query + top_k + document_ids（冻结范围）+ Embedding 签名 + ChromaStore �
 - SQLite 连接启用 WAL + `synchronous=NORMAL` + `busy_timeout`，并为
   `task_runs(task_id, attempt_no DESC)` 建复合索引。
 - JSON 响应启用 gzip（`minimum_size=1024`，排除 `text/event-stream`、PDF 与二进制附件）。
+
+## 10. 资料集与权限矩阵的交互
+
+- 知识库页 PageTabs 第三项「资料集」承载 `CollectionPanel`：上方新建卡，
+  下方每个资料集一张卡（名称、说明、库标签、加库 / 批量授权 / 编辑 / 删除）。
+  资料集只组织库，卡片说明里明确"权限仍按库结算，撤销在知识库页"。
+- 批量授权弹窗复用共享对话框的四档能力语义：检索恒定开，列表 / 原文 / 编辑
+  按"高能力自动补齐低能力"联动；提交后逐库展开成普通共享，成功失败分别计数。
+- 团队管理页 PageTabs 第六项「权限矩阵」承载 `PermissionMatrixPanel`：
+  选成员后以表格列出「库 / 文档 × 检索 / 列表 / 原文 / 编辑」，逐行勾选后
+  一次提交。检索列不可取消（能力包含关系）；脏行数显示在保存按钮上。
+  说明文字点明"通过分组获得的权限需到共享记录撤销"，避免并集语义误解。

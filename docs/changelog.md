@@ -245,3 +245,28 @@ cd frontend && npm run check && npm test && npm run build
 ```
 
 前端 155 passed；构建通过。
+
+### 新增：资料集容器与成员权限矩阵
+
+- 数据层：`collections` / `collection_kbs` 两张表（幂等建表，无数据迁移）。
+  资料集只聚合知识库、提供批量授权入口，**不进能力结算**。
+- 后端：新增 `CollectionRepository` / `CollectionService` 与
+  `/api/collections*` / `/api/access/matrix`。批量授权展开成组内每库一条普通
+  `kb_shares`，沿用 `create_share` 的审批流与并集语义；权限矩阵按成员返回
+  「库 × 文档 × 能力」视图，写入仍走既有共享接口。
+- 前端：知识库页加第三分区「资料集」（建集 / 加库 / 批量授权 / 逐库撤销），
+  团队管理页加第六分区「权限矩阵」（选成员 → 逐行勾选 → 一次提交）。
+- 拖拽 / 复杂批量编辑未做：提交按库逐条调用，失败逐条反馈，不回滚已成功项。
+
+**为什么**：原来给同一成员配不同文件的不同权限要反复开共享对话框；资料集
+把"库集合"变成可批量授权的单元，权限矩阵把"一个人能访问什么"收在一张表里。
+两者都不改 `Access` 结算逻辑，避免继承树带来的隐式授权与撤销歧义。
+
+**验证**：
+
+```text
+cd backend && uv run ruff format --check . && uv run ruff check . && uv run pyright && uv run pytest -q
+cd frontend && npm run check && npm test && npm run build
+```
+
+后端 677 passed（新增仓储 3 例 + API 3 例）；前端 155 passed；构建通过。

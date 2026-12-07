@@ -811,7 +811,14 @@ task_runs
 memories
 categories            # 知识库类别（多标签）
 document_categories   # 文档 ↔ 类别映射（文档本体在 Chroma）
+collections           # 资料集：若干知识库的聚合容器（只组织 + 批量授权入口）
+collection_kbs        # 资料集 ↔ 知识库映射
 ```
+
+资料集（`collections` / `collection_kbs`）只把若干库组织在一起、提供批量授权入口，
+**不参与权限结算、不继承也不覆盖能力**：对资料集授权会展开成组内每个库的一条
+普通 `kb_shares`（沿用审批流与并集），撤销仍走 `revoke_share`。权限判定唯一入口
+始终是 `app/services/access.py`（§4.1 / §11）。
 
 知识库组织（`categories` / `document_categories`）：文档本体仍在 Chroma，
 SQLite 只存**组织关系**；一个文档可属多个类别；删除类别只清理映射、
@@ -1273,6 +1280,15 @@ GET  /api/providers/models
 POST /api/providers/test
 
 GET  /api/health
+
+GET    /api/collections                     资料集列表
+POST   /api/collections                     建资料集
+PATCH  /api/collections/{id}                改名 / 说明
+DELETE /api/collections/{id}                删除（只清映射，库与共享保留）
+POST   /api/collections/{id}/kbs            加库
+DELETE /api/collections/{id}/kbs/{kb_id}    移出库
+POST   /api/collections/{id}/grant          批量授权（展开成每组一库一条共享）
+GET    /api/access/matrix?subject_id=...    成员权限矩阵（管理员或本人）
 ```
 
 推荐：
