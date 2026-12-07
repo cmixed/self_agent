@@ -3960,6 +3960,13 @@ html[data-theme='dark'] body {
     inset 0 0 0 1px var(--ws-edge);
 }
 
+/* 深色下 antd 复选框默认边框过暗，未选中项几乎看不见。
+   antd 的样式是运行时注入、顺序在后，同特异性会覆盖这里，
+   因此用主题属性选择器提高特异性；只影响深色。 */
+html[data-theme='dark'] .ant-checkbox-inner {
+  border-color: var(--ant-color-text-tertiary);
+}
+
 .ant-modal .ant-modal-header {
   margin: 0;
   padding: 16px 20px;

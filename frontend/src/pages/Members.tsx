@@ -1327,7 +1327,7 @@ export default function TeamPage() {
     },
     {
       key: 'keys',
-      label: `对外接口密钥（${activeKeyCount}）`,
+      label: `接口密钥（${activeKeyCount}）`,
       icon: <KeyOutlined />,
       children: keysTab,
     },
