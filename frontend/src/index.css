@@ -4171,6 +4171,31 @@ html[data-theme='dark'] .ant-checkbox-inner {
   opacity: 0.72;
 }
 
+/* 待办角标：与灰体计数区分开——括号数字是「这里面有几个」，
+   角标是「有 N 件等你处理」，所以给语义色而不给透明度。
+   尺寸压到 17px 并 tabular-nums，个位/两位切换时标签宽度几乎不跳。 */
+.tabbar__badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 17px;
+  height: 17px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--ant-color-warning-bg);
+  color: var(--ant-color-warning-text);
+  font-size: 11px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+
+/* 选中态底色是实心青绿渐变：淡橙底会被吃掉，改用米白底 + 深橙字保持可读 */
+.tabbar__item.is-active .tabbar__badge {
+  background: var(--ws-accent-ink);
+  color: var(--ant-color-warning-text);
+}
+
 /* 右端状态区：宽屏贴右，窄屏整行落到标签下方 */
 .tabbar__extra {
   display: flex;
@@ -4301,8 +4326,10 @@ html[data-theme='dark'] .ant-checkbox-inner {
   }
 }
 
-/* 八块分区在 1100 档放不下：这一段只收图标，文字仍是主要识别。
-   不裁首项、也不靠横向滚动——滚动会让「还有几块」变得不可见。 */
+/* 八块分区 + 图标在 1200 档以下会溢出（实测 1100 溢出 97px、1180 溢出 17px）：
+   这一段只收图标，文字仍是主要识别。不裁首项、也不靠横向滚动——
+   滚动会让「还有几块」变得不可见。待办数已改由标签内角标承载，
+   右端不再有胶囊，宽度压力比之前小，但图标仍放不下。 */
 @media (max-width: 1200px) {
   .tabbar--dense .anticon {
     display: none;
@@ -4311,12 +4338,6 @@ html[data-theme='dark'] .ant-checkbox-inner {
   /* 去掉图标后短标签（「AI 助理」）仍是 92px 就浪费：压到 76px 把余量让给长标签 */
   .tabbar--dense .tabbar__item {
     min-width: 76px;
-  }
-
-  /* 八块分区已经占满一行，再挤一枚胶囊会露出半截：窄屏先让信息让位，
-     待入组数在「分组」分区里仍可见。 */
-  .tabbar--dense .tabbar__extra {
-    display: none;
   }
 }
 

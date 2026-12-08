@@ -36,6 +36,7 @@ import {
 } from 'antd'
 import type { ColumnsType } from 'antd/es/table'
 import { useCallback, useEffect, useMemo, useState } from 'react'
+import type { ReactNode } from 'react'
 
 import EmptyState from '../components/EmptyState'
 import McpTokenPanel from '../components/McpTokenPanel'
@@ -105,6 +106,14 @@ const SUBJECT_META: Record<string, { label: string; color: string }> = {
   team: { label: '全团队', color: 'blue' },
   group: { label: '分组', color: 'geekblue' },
   user: { label: '成员', color: 'default' },
+}
+
+/** 团队页的一级分区：标签栏与内容面板共用同一份定义。 */
+interface TeamTab {
+  key: string
+  label: ReactNode
+  icon: ReactNode
+  children: ReactNode
 }
 
 /**
@@ -1294,7 +1303,7 @@ export default function TeamPage() {
     .map((item) => ({ value: item.user_id, label: item.display_name }))
 
   // 板块切换统一用内容区顶部的 PageTabs（§17 导航分层），右侧直接渲染当前板块
-  const tabItems = [
+  const tabItems: TeamTab[] = [
     {
       key: 'members',
       label: `成员（${items.length}）`,
@@ -1303,13 +1312,33 @@ export default function TeamPage() {
     },
     {
       key: 'groups',
-      label: `分组（${groups.length}）`,
+      /* 「（3）」是板块内容量，「角标 1」是待办数——两类数字用两种视觉承担：
+         灰体括号是清点，橙色角标是「这里等你处理」。 */
+      label: (
+        <>
+          分组（{groups.length}）
+          {pendingMemberCount > 0 ? (
+            <span className="tabbar__badge" title={`${pendingMemberCount} 条入组申请待审批`}>
+              {pendingMemberCount}
+            </span>
+          ) : null}
+        </>
+      ),
       icon: <ApartmentOutlined />,
       children: groupsTab,
     },
     {
       key: 'shares',
-      label: `共享与审批${pendingShareCount > 0 ? `（${pendingShareCount}）` : ''}`,
+      label: (
+        <>
+          共享与审批
+          {pendingShareCount > 0 ? (
+            <span className="tabbar__badge" title={`${pendingShareCount} 条共享申请待审批`}>
+              {pendingShareCount}
+            </span>
+          ) : null}
+        </>
+      ),
       icon: <SafetyOutlined />,
       children: sharesTab,
     },
@@ -1365,21 +1394,6 @@ export default function TeamPage() {
             </>
           ),
         }))}
-        extra={
-          /* 「成员数」与「共享待审批」在标签文字里已经有了，再摆一枚胶囊
-             只是把同一个数字说两遍；这里只留标签上没有的信息：待入组申请。
-             为 0 时不渲染，右端保持空白。 */
-          pendingMemberCount > 0 ? (
-            <button
-              type="button"
-              className="tabbar__stat is-warning"
-              title={`${pendingMemberCount} 条入组申请等待审批`}
-              onClick={() => setTab('groups')}
-            >
-              <UsergroupAddOutlined /> 待入组 <b>{pendingMemberCount}</b>
-            </button>
-          ) : null
-        }
       />
 
       <div className="side-main">{tabItems.find((item) => item.key === tab)?.children}</div>
