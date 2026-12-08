@@ -3055,25 +3055,120 @@ html[data-theme='dark'] body {
   flex-direction: column;
   gap: var(--ws-gap);
   min-height: 60vh;
-  padding-top: var(--ws-space-1);
 }
 
+/* 「面」：与卡片同底，靠 rim 分界 */
 .page-skeleton .sk-section-title,
 .page-skeleton .sk-compose__input,
 .page-skeleton .sk-compose__row,
 .page-skeleton .sk-preset,
 .page-skeleton .sk-card,
-.page-skeleton .sk-toolbar,
-.page-skeleton .sk-table__head,
-.page-skeleton .sk-table__row,
-.page-skeleton .sk-tab,
 .page-skeleton .sk-skill {
   border-radius: var(--ws-radius-sm);
   background: var(--ws-surface-card);
   box-shadow: inset 0 1px 0 var(--ws-rim);
 }
 
-/* PageTabs：与真实 tabbar 同高的胶囊占位 */
+/* 「内容占位」：必须比卡片面深一档（--ws-chip），否则和卡片同色、结构看不出来。
+   之前整块都用 surface-card，骨架看上去只有几个淡影，正是这个原因。 */
+.page-skeleton .sk-tab,
+.page-skeleton .sk-table__head,
+.page-skeleton .sk-table__row,
+.page-skeleton .sk-line,
+.page-skeleton .sk-input,
+.page-skeleton .sk-chip {
+  border-radius: var(--ws-radius-sm);
+  background: var(--ws-chip);
+  box-shadow: inset 0 1px 0 var(--ws-chip-sheen);
+}
+
+/* 面板外框：与 AntD Card 的圆角、内边距对齐（默认 20，small 12） */
+.sk-panel {
+  padding: var(--ws-space-5);
+  border-radius: var(--ws-radius-lg);
+  background: var(--ws-surface-card);
+  box-shadow:
+    inset 0 1px 0 var(--ws-sheen),
+    inset 0 0 0 1px var(--ws-edge);
+}
+
+.sk-panel--small {
+  padding: var(--ws-space-3);
+}
+
+/* 卡片头部：与 .ant-card-head 同高（默认 56 / small 38），左侧标题、右侧按钮 */
+.sk-panel__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ws-space-3);
+  margin-bottom: var(--ws-space-3);
+}
+
+/* 文本行占位：高度取 AntD 正文行高（14px 字号 / 1.571）≈ 22 的一半，看起来像一行字 */
+.sk-line {
+  height: 14px;
+  border-radius: var(--ws-radius-sm);
+  background: var(--ws-surface-card);
+  box-shadow: inset 0 1px 0 var(--ws-rim);
+}
+
+.sk-line--btn {
+  width: 88px;
+  height: 32px;
+}
+
+.sk-line--btn-primary {
+  width: 108px;
+  height: 32px;
+  background: var(--ws-chip);
+}
+
+.sk-lines {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ws-space-2);
+  margin-bottom: var(--ws-space-3);
+}
+
+/* 输入框占位：TextArea 三行的实际高度 */
+.sk-input {
+  height: 82px;
+  margin-bottom: var(--ws-space-3);
+  border-radius: var(--ws-radius);
+}
+
+.sk-chip-row {
+  display: flex;
+  gap: var(--ws-space-2);
+  margin-bottom: var(--ws-space-3);
+}
+
+.sk-chip {
+  width: 132px;
+  height: 24px;
+  border-radius: 999px;
+}
+
+/* 空状态占位：图标圆 + 一行说明 */
+.sk-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--ws-space-3);
+  padding: var(--ws-space-5) 0;
+}
+
+.sk-empty__mark {
+  width: 64px;
+  height: 48px;
+  border-radius: var(--ws-radius);
+  background: var(--ws-chip);
+  box-shadow: inset 0 1px 0 var(--ws-chip-sheen);
+}
+
+/* PageTabs：与真实 tabbar 同度量——容器 44 高（5px 内边距 + 34px 标签），
+   标签 `flex: 1 1 0` 均分宽度。此前固定 72px 宽是错位的根源。 */
 .sk-tabs {
   display: flex;
   align-items: center;
@@ -3087,15 +3182,10 @@ html[data-theme='dark'] body {
     inset 0 0 0 1px var(--ws-edge);
 }
 .sk-tab {
-  height: 26px;
-  min-width: 72px;
+  flex: 1 1 0;
+  min-width: 0;
+  height: 34px;
   background: var(--ws-chip);
-}
-
-/* 面板型卡片：内部承载表格或技能网格 */
-.sk-card--panel {
-  padding: var(--ws-space-4);
-  height: auto;
 }
 
 .sk-section-title {
@@ -3159,21 +3249,38 @@ html[data-theme='dark'] body {
   min-width: 0;
 }
 
-/* history / presets / memory / team / providers：工具栏 + 表格行 */
-.sk-toolbar {
-  height: 36px;
-  width: min(420px, 60%);
-}
+/* history / presets / memory / team / providers：表格行 */
+/* 行与行紧贴、只有 1px 分隔线：AntD 表格就是这样，之前留 8px 间距会让骨架偏高。
+   外框 1px 与真实表格一致，否则骨架看起来是浮在卡片上的几块。 */
 .sk-table {
   display: flex;
   flex-direction: column;
-  gap: var(--ws-space-2);
+  border-radius: var(--ws-radius);
+  box-shadow: inset 0 0 0 1px var(--ws-edge);
+  overflow: hidden;
 }
 .sk-table__head {
-  height: 40px;
+  display: flex;
+  align-items: center;
+  gap: var(--ws-space-5);
+  height: 47px;
+  padding: 0 var(--ws-space-4);
+  border-bottom: 1px solid var(--ws-edge);
 }
 .sk-table__row {
-  height: 52px;
+  display: flex;
+  align-items: center;
+  gap: var(--ws-space-5);
+  height: 55px;
+  padding: 0 var(--ws-space-4);
+  border-bottom: 1px solid var(--ws-edge);
+}
+
+/* 单元格短条：比行底亮一档，让每一行读起来是「一行内容」而不是一条色带 */
+.sk-cell {
+  height: 12px;
+  border-radius: 4px;
+  background: var(--ws-surface-card);
 }
 .page-skeleton--presets .sk-preset-grid {
   grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
@@ -3215,9 +3322,6 @@ html[data-theme='dark'] body {
   .sk-preset-grid,
   .sk-skill-grid {
     grid-template-columns: 1fr;
-  }
-  .sk-tab {
-    min-width: 56px;
   }
 }
 
