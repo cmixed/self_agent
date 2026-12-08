@@ -1315,6 +1315,8 @@ GET    /api/team/assistant/proposals        我的提案历史
 GET    /api/team/assistant/proposals/{id}   单个提案
 POST   /api/team/assistant/proposals/{id}/confirm   执行被批准的条目
 POST   /api/team/assistant/proposals/{id}/reject    整体驳回
+
+GET    /api/team/pending-summary            团队待办汇总（侧栏徽标，按可见范围计）
 ```
 
 推荐：

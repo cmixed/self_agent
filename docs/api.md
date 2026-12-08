@@ -228,3 +228,20 @@ POST /api/team/assistant/proposals/{id}/reject    {note?}
 - 只有提案生成者（或系统管理员）能确认 / 驳回，其余成员 403。
 - 删除成员、删知识库、删资料集、改密码、签发密钥：指令入口直接 422。
 - 执行时权限仍由 `access.py` 结算；AI 不会绕过权限引擎。
+
+## 12. 团队待办汇总
+
+侧栏与顶栏切换器上的橙色徽标用这一个只读接口，不随页面挂载：
+
+```http
+GET /api/team/pending-summary
+Authorization: Bearer <token>
+```
+
+```json
+{ "pending_shares": 2, "pending_group_members": 1 }
+```
+
+计数口径与「点进去看到的条数」一致：待审批共享走 `all_shares`（管理员看全部，
+成员退化为「与我相关」）；待入组只统计 `can_manage` 的分组——申请人自己不计入
+自己的待办。普通成员调用也返回 200，但计数只会是自己能处理的那部分。

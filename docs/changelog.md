@@ -422,3 +422,41 @@ cd frontend && npm run check && npm test && npm run build
 **验证方式**：Playwright 在 1440 / 1280 / 1100 三档实测 `.tabbar__tabs` 的
 `scrollWidth == clientWidth`（溢出 0），`.tabbar__extra` 已不存在；浅深两色截图
 确认角标在普通态与选中态均清晰。前端 155 passed，`npm run build` 通过。
+
+### 团队管理拆成「团队管理」与「接入与自动化」两页
+
+上一节的收尾还是「8 个分区怎么塞得下」，本次改的是分区数量本身。
+
+- **8 个分区 → 5 + 3**。团队管理保留成员 / 分组 / 共享与审批 / 共享关系图 /
+  权限矩阵；新增「接入与自动化」承载接口密钥 / MCP 令牌 / AI 助理。
+- **切分口径是「操作者是谁」**：人点界面留在团队页，程序与模型归接入页。
+  AI 助理与 MCP 令牌本质同源（让非人主体操作团队数据），因此与接口密钥一起
+  构成「凭证 → 通道 → 代理」。
+- **抽组件**：接口密钥分区从 1602 行的 `Members.tsx` 抽成 `components/KeysPanel.tsx`，
+  页面持有清单（列表与「接口密钥（N）」计数共用一份数据），面板只管交互。
+- **徽标改由应用壳取数**：新增 `GET /api/team/pending-summary`，启动与
+  `app:refresh` 时拉取。此前这个橙色数字由团队页上报，而页面是按需加载的，
+  **从没打开过团队页的用户永远看不到它**——这是拆页顺带修掉的真缺陷。
+- **撤掉 `tabbar--dense`**：它是为 8 个分区加的补丁（≤1200px 收图标、短标签压到
+  76px）。5 个分区落在常态内后不再需要，`PageTabs` 的 `className` 与骨架屏
+  `Tabs` 的 `wide` 一并清理。
+- **管理员门禁收敛**：`state/nav.tsx` 新增 `ADMIN_ONLY_PAGES`，侧栏、顶栏切换器、
+  全局搜索、`G` 序列键从同一处过滤，避免再加管理员页时漏掉某个入口。
+
+**为什么**：逐分区量过内容高度（1440×900）——最高 809px，其余 295–708px，
+没有一个分区超出单屏。拥挤是分区数量造成的，继续调标签宽度只是给症状做局部处理。
+
+**验证方式**：
+
+```text
+cd backend  && uv run ruff format --check . && uv run ruff check . && uv run pyright && uv run pytest -q
+cd frontend && npm run check && npm test && npm run build
+```
+
+后端 705 passed（新增 `tests/test_team_pending_api.py` 3 项：只计能处理的共享、
+只计 `can_manage` 分组的入组申请、无待办时为 0）。前端 155 passed，构建通过。
+
+Playwright 在 1440 / 1280 / 1100 三档实测：两个页面标签栏溢出均为 0，
+团队页滚出 5 个分区、接入页 3 个分区且右端无胶囊；**停在首页不点团队页**时
+侧栏徽标直接显示 3（旧实现此时为无）；用普通成员令牌实测，侧栏只剩 8 项，
+团队管理与接入与自动化入口均不出现。截图存于 `vis_shots/split-*.png`。
