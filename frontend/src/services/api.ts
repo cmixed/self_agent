@@ -47,6 +47,8 @@ import type {
   TaskEvent,
   TaskListResponse,
   TaskState,
+  TeamProposal,
+  TeamProposalList,
 } from '../types/api'
 
 import { authFetch, getToken } from './auth'
@@ -1087,4 +1089,41 @@ export function confirmBackupImport(token: string): Promise<BackupImportResult> 
       body: JSON.stringify({ token }),
     }),
   )
+}
+
+// --- 团队操作提案：AI 出方案 → 人工审批 → 执行 ---
+
+/**
+ * 生成方案：**不执行**任何操作，只回一份待审批的计划。
+ * 与 confirm 分成两个调用，是为了让「人必须先看一眼」成为协议层面的约束。
+ */
+export function planTeamOps(instruction: string, dryRun = false): Promise<TeamProposal> {
+  return request<TeamProposal>('/team/assistant/plan', {
+    method: 'POST',
+    body: JSON.stringify({ instruction, dry_run: dryRun }),
+  })
+}
+
+export function confirmTeamProposal(
+  proposalId: string,
+  approvedOpIds: string[] | null,
+  note = '',
+): Promise<TeamProposal> {
+  return invalidateAfter(
+    request<TeamProposal>(`/team/assistant/proposals/${proposalId}/confirm`, {
+      method: 'POST',
+      body: JSON.stringify({ approved_op_ids: approvedOpIds, note }),
+    }),
+  )
+}
+
+export function rejectTeamProposal(proposalId: string, note = ''): Promise<TeamProposal> {
+  return request<TeamProposal>(`/team/assistant/proposals/${proposalId}/reject`, {
+    method: 'POST',
+    body: JSON.stringify({ note }),
+  })
+}
+
+export function listTeamProposals(limit = 20): Promise<TeamProposalList> {
+  return request<TeamProposalList>(`/team/assistant/proposals?limit=${limit}`)
 }

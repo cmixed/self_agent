@@ -761,3 +761,53 @@ export interface PermissionMatrix {
   subject_name: string
   items: MatrixKb[]
 }
+
+/** 团队操作提案：AI 出方案，人批准后才有执行结果 */
+export type ProposalStatus = 'pending' | 'applied' | 'partial' | 'rejected' | 'expired'
+export type ProposalOpStatus = 'applied' | 'failed' | 'skipped'
+
+export interface ProposalDiff {
+  field: string
+  before: string
+  after: string
+}
+
+export interface ProposalOp {
+  op_id: string
+  kind: string
+  summary: string
+  target: string
+  detail: string
+  diff: ProposalDiff[]
+  valid: boolean
+  error: string | null
+  risk: 'normal' | 'elevated'
+}
+
+export interface ProposalResult {
+  op_id: string
+  kind: string
+  summary: string
+  status: ProposalOpStatus
+  message: string
+}
+
+export interface TeamProposal {
+  proposal_id: string
+  actor_id: string
+  actor_name: string
+  instruction: string
+  summary: string
+  status: ProposalStatus
+  ops: ProposalOp[]
+  results: ProposalResult[] | null
+  note: string
+  created_at: string
+  expires_at: string
+  executable_count: number
+}
+
+export interface TeamProposalList {
+  items: TeamProposal[]
+  pending_count: number
+}

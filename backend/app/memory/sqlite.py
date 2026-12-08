@@ -284,6 +284,29 @@ CREATE TABLE IF NOT EXISTS mcp_tokens (
 );
 
 CREATE INDEX IF NOT EXISTS idx_mcp_tokens_user ON mcp_tokens(user_id);
+
+-- 团队操作提案：自然语言 → AI 产出的声明式操作计划 → 人工审批 → 执行。
+-- 计划只存参数，不含凭据；``status`` 一次性流转（pending → applied / partial /
+-- rejected / expired），执行后不可重放——幂等由状态机而非去重表保证。
+-- 提案本身不携带权限：执行时逐条回到 group_service / knowledge_service，
+-- 由 access 结算裁决（AI 永远绕不过权限引擎，见 AGENTS.md §4.1）。
+CREATE TABLE IF NOT EXISTS op_proposals (
+    proposal_id  TEXT PRIMARY KEY,
+    actor_id     TEXT NOT NULL,
+    instruction  TEXT NOT NULL DEFAULT '',
+    summary      TEXT NOT NULL DEFAULT '',
+    status       TEXT NOT NULL DEFAULT 'pending',
+    plan_json    TEXT NOT NULL DEFAULT '[]',
+    result_json  TEXT,
+    note         TEXT NOT NULL DEFAULT '',
+    decided_by   TEXT,
+    decided_at   TEXT,
+    created_at   TEXT NOT NULL,
+    expires_at   TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_op_proposals_actor ON op_proposals(actor_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_op_proposals_status ON op_proposals(status);
 """
 
 # 幂等迁移：仅新增列/表，不改写既有数据（本项目首个迁移，见 AGENTS.md §13）。

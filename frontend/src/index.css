@@ -4297,3 +4297,58 @@ html[data-theme='dark'] .ant-checkbox-inner {
     flex: 0 0 auto;
   }
 }
+
+/* --- 团队操作提案：AI 出方案、人逐条审批 ----------------------------------- */
+
+/* 八块分区 + 三枚状态胶囊在 1440 档会互相挤压：成员数与待入组数在标签上
+   已有计数，先让位给真正有待办语义的「待审批」。 */
+@media (max-width: 1500px) {
+  .tabbar__stat--secondary {
+    display: none;
+  }
+}
+
+.op-row {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--ws-space-3);
+  padding: var(--ws-space-3);
+  border: 1px solid var(--ant-color-border);
+  border-radius: 12px;
+  background: var(--ws-surface-card);
+}
+
+/* 不可执行项不置灰：保留原因，让审批人看懂「为什么这条做不了」 */
+.op-row.is-blocked {
+  border-style: dashed;
+  background: transparent;
+}
+
+.op-row__body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--ws-space-1);
+  min-width: 0;
+}
+
+.op-row__diff {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ws-space-1);
+  font-variant-numeric: tabular-nums;
+}
+
+/* 执行结果：一条操作一行，说明与结果分两行，避免长句挤成一行 */
+.op-result {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--ws-space-2);
+}
+
+.op-result__body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ws-space-1);
+  min-width: 0;
+}

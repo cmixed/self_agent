@@ -7,6 +7,7 @@ import {
   EditOutlined,
   KeyOutlined,
   PlusOutlined,
+  RobotOutlined,
   SafetyCertificateOutlined,
   SafetyOutlined,
   ShareAltOutlined,
@@ -42,6 +43,7 @@ import PermissionMatrixPanel from '../components/PermissionMatrixPanel'
 import PageContainer from '../components/PageContainer'
 import PageTabs from '../components/PageTabs'
 import ShareGraph from '../components/ShareGraph'
+import TeamAssistantPanel from '../components/TeamAssistantPanel'
 import { usePageRefresh } from '../hooks/usePageRefresh'
 import { useReportBadge } from '../state/badges'
 import {
@@ -1343,6 +1345,12 @@ export default function TeamPage() {
       icon: <SafetyCertificateOutlined />,
       children: <PermissionMatrixPanel />,
     },
+    {
+      key: 'assistant',
+      label: 'AI 助理',
+      icon: <RobotOutlined />,
+      children: <TeamAssistantPanel />,
+    },
   ]
 
   return (
@@ -1368,7 +1376,7 @@ export default function TeamPage() {
           <>
             <button
               type="button"
-              className="tabbar__stat"
+              className="tabbar__stat tabbar__stat--secondary"
               title={`管理员 ${adminCount} 人 · 普通成员 ${memberCount} 人`}
               onClick={() => setTab('members')}
             >
@@ -1383,7 +1391,9 @@ export default function TeamPage() {
             </button>
             <button
               type="button"
-              className={`tabbar__stat${pendingMemberCount > 0 ? ' is-warning' : ''}`}
+              className={`tabbar__stat tabbar__stat--secondary${
+                pendingMemberCount > 0 ? ' is-warning' : ''
+              }`}
               onClick={() => setTab('groups')}
             >
               <UsergroupAddOutlined /> 待入组 <b>{pendingMemberCount}</b>

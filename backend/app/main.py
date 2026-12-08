@@ -36,6 +36,7 @@ from app.api import (
     public,
     skills,
     tasks,
+    team_assistant,
 )
 from app.api import settings as settings_api
 from app.api.deps import (
@@ -211,6 +212,7 @@ def create_app() -> FastAPI:
     app.include_router(collections.router)
     app.include_router(collections.matrix_router)
     app.include_router(groups.router)
+    app.include_router(team_assistant.router)
     app.include_router(memory.router)
     register_exception_handlers(app)
     return app

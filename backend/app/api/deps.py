@@ -28,6 +28,7 @@ from app.memory.knowledge import KnowledgeRepository
 from app.memory.mcp_tokens import McpTokenRepository
 from app.memory.repository import MemoryRepository, TaskRepository
 from app.memory.sqlite import SqliteDatabase
+from app.memory.team_assistant import ProposalRepository
 from app.memory.users import ROLE_ADMIN, STATUS_ACTIVE, UserRecord, UserRepository
 from app.rag.retriever import Retriever
 from app.rag.store import ChromaStore
@@ -51,6 +52,7 @@ from app.services.provider_service import ProviderService
 from app.services.skill_generation_service import SkillGenerationService
 from app.services.skill_service import SkillService
 from app.services.task_service import TaskService
+from app.services.team_assistant_service import TeamAssistantService
 from app.services.verbatim_service import VerbatimService
 from app.skills.package import SkillPackageService
 from app.skills.store import SkillFileStore
@@ -175,6 +177,22 @@ def build_collection_service() -> CollectionService:
     )
 
 
+def build_team_assistant_service(provider: LLMProvider) -> TeamAssistantService:
+    """团队操作提案：AI 只出计划，执行一律回到 group / knowledge / collection service。"""
+    return TeamAssistantService(
+        proposals=ProposalRepository(build_database()),
+        groups=build_group_service(),
+        group_repo=build_group_repository(),
+        collections=build_collection_service(),
+        collection_repo=build_collection_repository(),
+        knowledge=build_knowledge_service(),
+        knowledge_repo=build_knowledge_repository(),
+        users=build_user_repository(),
+        access=build_access_service(),
+        llm=provider,
+    )
+
+
 # --- FastAPI 依赖包装 ---
 
 
@@ -204,6 +222,12 @@ def get_group_service() -> GroupService:
 
 def get_collection_service() -> CollectionService:
     return build_collection_service()
+
+
+def get_team_assistant_service(
+    provider: LLMProvider = Depends(get_llm_provider),
+) -> TeamAssistantService:
+    return build_team_assistant_service(provider)
 
 
 def build_database() -> SqliteDatabase:
