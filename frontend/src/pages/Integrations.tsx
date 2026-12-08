@@ -29,7 +29,9 @@ interface IntegrationTab {
  * 三块都涉及凭证或越权风险，所以整页仍是管理员可见，后端逐次二次校验。
  */
 export default function IntegrationsPage() {
-  const [tab, setTab] = useState('keys')
+  // 落地页给 AI 助理：它是本页唯一有日常动作的分区（提指令、审批、看历史），
+  // 另外两个是配好就不动的凭证。默认停在密钥表格上等于每次进来先看一张死表。
+  const [tab, setTab] = useState('assistant')
   const [keys, setKeys] = useState<ApiKey[]>([])
   const [keyLoading, setKeyLoading] = useState(false)
 
@@ -52,7 +54,15 @@ export default function IntegrationsPage() {
 
   const activeKeyCount = keys.filter((key) => !key.revoked_at).length
 
+  // 顺序按「多久用一次」排，不按「概念由低到高」排：
+  // AI 助理（日常）→ 接口密钥（对接一次）→ MCP 令牌（配一次）。
   const tabItems: IntegrationTab[] = [
+    {
+      key: 'assistant',
+      label: 'AI 助理',
+      icon: <RobotOutlined />,
+      children: <TeamAssistantPanel />,
+    },
     {
       key: 'keys',
       label: `接口密钥（${activeKeyCount}）`,
@@ -64,12 +74,6 @@ export default function IntegrationsPage() {
       label: 'MCP 令牌',
       icon: <ApiOutlined />,
       children: <McpTokenPanel />,
-    },
-    {
-      key: 'assistant',
-      label: 'AI 助理',
-      icon: <RobotOutlined />,
-      children: <TeamAssistantPanel />,
     },
   ]
 
