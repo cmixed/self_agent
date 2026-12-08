@@ -9,6 +9,7 @@ export const PAGE_IMPORTS: Record<PageKey, () => Promise<unknown>> = {
   skills: () => import('./Skills'),
   memory: () => import('./Memory'),
   team: () => import('./Members'),
+  integrations: () => import('./Integrations'),
   providers: () => import('./Providers'),
   settings: () => import('./Settings'),
 }

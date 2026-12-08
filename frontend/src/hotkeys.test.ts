@@ -92,15 +92,16 @@ describe('HOTKEYS 元数据', () => {
     }
   })
 
-  it('九个页面都用 G 序列跳转', () => {
+  it('所有页面都用 G 序列跳转', () => {
     const pages = HOTKEYS.filter((item) => item.id.startsWith('page:'))
-    expect(pages).toHaveLength(9)
+    expect(pages).toHaveLength(10)
     for (const page of pages) expect(isSequence(page.combo)).toBe(true)
   })
 
-  it('非管理员不显示团队管理', () => {
+  it('非管理员看不到管理员专属页面', () => {
     const member = hotkeysFor(false)
     expect(member.some((item) => item.id === 'page:team')).toBe(false)
+    expect(member.some((item) => item.id === 'page:integrations')).toBe(false)
     expect(member.filter((item) => item.id.startsWith('page:'))).toHaveLength(8)
   })
 

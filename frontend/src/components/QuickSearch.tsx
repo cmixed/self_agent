@@ -6,7 +6,7 @@ import { PAGE_LABELS, PAGE_ORDER, formatHotkey, hotkeysFor } from '../hotkeys'
 import { prefetchPage } from '../pages/preload'
 import { getCachedUser } from '../services/auth'
 import { listKnowledgeBases } from '../services/api'
-import { useNav } from '../state/nav'
+import { ADMIN_ONLY_PAGES, useNav } from '../state/nav'
 import type { PageKey } from '../state/nav'
 import { useShortcuts } from '../state/shortcuts'
 import { useViewStack } from './ViewStack'
@@ -56,19 +56,19 @@ export default function QuickSearch() {
   }, [searchOpen])
 
   const items = useMemo<SearchItem[]>(() => {
-    const pages: SearchItem[] = PAGE_ORDER.filter((key) => isAdmin || key !== 'team').map(
-      (key) => ({
-        id: `page:${key}`,
-        title: PAGE_LABELS[key],
-        subtitle: '页面',
-        kind: 'page',
-        pageKey: key,
-        execute: () => {
-          closeAll()
-          navigate(key)
-        },
-      }),
-    )
+    const pages: SearchItem[] = PAGE_ORDER.filter(
+      (key) => isAdmin || !ADMIN_ONLY_PAGES.includes(key),
+    ).map((key) => ({
+      id: `page:${key}`,
+      title: PAGE_LABELS[key],
+      subtitle: '页面',
+      kind: 'page',
+      pageKey: key,
+      execute: () => {
+        closeAll()
+        navigate(key)
+      },
+    }))
     const shortcuts: SearchItem[] = defs
       .filter((def) => !def.displayOnly && (!def.scope || def.scope === page))
       .map((def) => ({

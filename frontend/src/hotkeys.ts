@@ -1,3 +1,4 @@
+import { ADMIN_ONLY_PAGES } from './state/nav'
 import type { PageKey } from './state/nav'
 
 /**
@@ -39,6 +40,7 @@ export const PAGE_LABELS: Record<PageKey, string> = {
   skills: '技能',
   memory: '长期记忆',
   team: '团队管理',
+  integrations: '接入与自动化',
   providers: '模型服务',
   settings: '设置',
 }
@@ -55,6 +57,7 @@ export const PAGE_KEYS: Record<PageKey, string> = {
   skills: 's',
   memory: 'm',
   team: 'e',
+  integrations: 'i',
   providers: 'p',
   settings: ',',
 }
@@ -105,7 +108,7 @@ const BASE_HOTKEYS: HotkeyDef[] = [
  * 帮助面板与运行时匹配读同一份结果，不会出现提示与实际不一致。
  */
 export function hotkeysFor(isAdmin: boolean): HotkeyDef[] {
-  const pages = PAGE_ORDER.filter((key) => isAdmin || key !== 'team')
+  const pages = PAGE_ORDER.filter((key) => isAdmin || !ADMIN_ONLY_PAGES.includes(key))
   return [
     ...BASE_HOTKEYS,
     // 数字键切换当前页顶部标签栏的第 N 个板块；没有标签栏的页面不会注册处理函数，按键不生效

@@ -16,11 +16,6 @@ interface PageTabsProps {
   onChange: (key: string) => void
   /** 右端状态胶囊 / 操作区 */
   extra?: ReactNode
-  /**
-   * 附加到胶囊条的类名。分区较多的页面（如团队 8 块）用它开启窄屏密度规则，
-   * 不影响其它页面。
-   */
-  className?: string
 }
 
 /** 为第 N 个标签注册数字键；每个实例只调用一次 hook，标签数量变化也不会破坏 hook 顺序。 */
@@ -34,18 +29,11 @@ function TabShortcut({ index, onTrigger }: { index: number; onTrigger: () => voi
  * 任务历史 / 预设任务 / 长期记忆 / 技能 / 知识库 / 团队 / 设置统一使用，
  * 不再把分区标签放进底部 dock（§17 导航分层）。
  */
-export default function PageTabs({
-  label,
-  items,
-  activeKey,
-  onChange,
-  extra,
-  className,
-}: PageTabsProps) {
+export default function PageTabs({ label, items, activeKey, onChange, extra }: PageTabsProps) {
   const active = usePageActive()
 
   return (
-    <div className={`tabbar${className ? ` ${className}` : ''}`} role="tablist" aria-label={label}>
+    <div className="tabbar" role="tablist" aria-label={label}>
       {/* 数字键 1-9 对应从左到右的标签；只有当前页面注册，隐藏页面不能抢占 */}
       {active
         ? items

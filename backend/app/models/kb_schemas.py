@@ -241,3 +241,10 @@ class PermissionMatrix(BaseModel):
     subject_id: str
     subject_name: str = ""
     items: list[MatrixKb] = Field(default_factory=list)
+
+
+class TeamPendingSummary(BaseModel):
+    """团队待办汇总：侧栏徽标用，按当前用户可见范围计。"""
+
+    pending_shares: int = 0
+    pending_group_members: int = 0

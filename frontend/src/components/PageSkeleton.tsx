@@ -13,11 +13,11 @@ export interface PageSkeletonProps {
   page?: PageKey
 }
 
-function Tabs({ count = 4, wide = false }: { count?: number; wide?: boolean }) {
+function Tabs({ count = 4 }: { count?: number }) {
   return (
     <div className="sk-tabs" aria-hidden="true">
       {Array.from({ length: count }, (_, index) => (
-        <div key={index} className={wide ? 'sk-tab sk-tab--wide' : 'sk-tab'} />
+        <div key={index} className="sk-tab" />
       ))}
     </div>
   )
@@ -132,9 +132,20 @@ function MemorySkeleton() {
 function TeamSkeleton() {
   return (
     <div className="page-skeleton page-skeleton--team" aria-hidden="true">
-      <Tabs count={8} wide />
+      <Tabs count={5} />
       <div className="sk-card sk-card--panel">
         <Table rows={5} />
+      </div>
+    </div>
+  )
+}
+
+function IntegrationsSkeleton() {
+  return (
+    <div className="page-skeleton page-skeleton--integrations" aria-hidden="true">
+      <Tabs count={3} />
+      <div className="sk-card sk-card--panel">
+        <Table rows={4} />
       </div>
     </div>
   )
@@ -170,6 +181,7 @@ const SKELETONS: Partial<Record<PageKey, () => ReactNode>> = {
   skills: SkillsSkeleton,
   memory: MemorySkeleton,
   team: TeamSkeleton,
+  integrations: IntegrationsSkeleton,
   providers: ProvidersSkeleton,
   settings: SettingsSkeleton,
 }

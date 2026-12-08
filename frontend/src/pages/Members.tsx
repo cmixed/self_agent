@@ -1,5 +1,4 @@
 import {
-  ApiOutlined,
   ApartmentOutlined,
   CheckOutlined,
   CloseOutlined,
@@ -7,7 +6,6 @@ import {
   EditOutlined,
   KeyOutlined,
   PlusOutlined,
-  RobotOutlined,
   SafetyCertificateOutlined,
   SafetyOutlined,
   ShareAltOutlined,
@@ -39,14 +37,11 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import type { ReactNode } from 'react'
 
 import EmptyState from '../components/EmptyState'
-import McpTokenPanel from '../components/McpTokenPanel'
 import PermissionMatrixPanel from '../components/PermissionMatrixPanel'
 import PageContainer from '../components/PageContainer'
 import PageTabs from '../components/PageTabs'
 import ShareGraph from '../components/ShareGraph'
-import TeamAssistantPanel from '../components/TeamAssistantPanel'
 import { usePageRefresh } from '../hooks/usePageRefresh'
-import { useReportBadge } from '../state/badges'
 import {
   addGroupMember,
   createGroup,
@@ -63,16 +58,13 @@ import {
   updateGroup,
 } from '../services/api'
 import {
-  createApiKey,
   createMember,
   getCachedUser,
-  listApiKeys,
   listMembers,
   resetMemberPassword,
-  revokeApiKey,
   updateMember,
 } from '../services/auth'
-import type { ApiKey, Member } from '../services/auth'
+import type { Member } from '../services/auth'
 import type { GraphNode, GroupItem, GroupMember, ShareGraphData, ShareItem } from '../types/api'
 
 const { Text, Paragraph } = Typography
@@ -157,11 +149,6 @@ export default function TeamPage() {
   /** 聚焦模式下选中的单条待审批 share_id；非空时图上只高亮这一条涉及的部分 */
   const [focusedEdgeId, setFocusedEdgeId] = useState<string | null>(null)
 
-  const [apiKeys, setApiKeys] = useState<ApiKey[]>([])
-  const [keyLoading, setKeyLoading] = useState(false)
-  const [creatingKey, setCreatingKey] = useState(false)
-  const [newKeyLabel, setNewKeyLabel] = useState('')
-  const [plainKey, setPlainKey] = useState('')
   const [busyKey, setBusyKey] = useState('')
 
   const [form] = Form.useForm<MemberForm>()
@@ -214,31 +201,18 @@ export default function TeamPage() {
     }
   }, [])
 
-  const loadKeys = useCallback(async () => {
-    setKeyLoading(true)
-    try {
-      setApiKeys(await listApiKeys())
-    } catch {
-      setApiKeys([])
-    } finally {
-      setKeyLoading(false)
-    }
-  }, [])
-
   const reloadAll = useCallback(() => {
     void load()
     void loadGroups()
     void loadShares(shareView)
-    void loadKeys()
-  }, [load, loadGroups, loadShares, loadKeys, shareView])
+  }, [load, loadGroups, loadShares, shareView])
 
   usePageRefresh(reloadAll)
 
   useEffect(() => {
     void load()
     void loadGroups()
-    void loadKeys()
-  }, [load, loadGroups, loadKeys])
+  }, [load, loadGroups])
 
   useEffect(() => {
     void loadShares(shareView)
@@ -305,30 +279,6 @@ export default function TeamPage() {
       message.error(err instanceof Error ? err.message : '重置失败')
     } finally {
       setSubmitting(false)
-    }
-  }
-
-  // --- 密钥操作 ---
-
-  const handleCreateKey = async () => {
-    try {
-      const created = await createApiKey(newKeyLabel.trim())
-      setPlainKey(created.key)
-      setCreatingKey(false)
-      setNewKeyLabel('')
-      await loadKeys()
-    } catch (err) {
-      message.error(err instanceof Error ? err.message : '创建密钥失败')
-    }
-  }
-
-  const handleRevokeKey = async (key: ApiKey) => {
-    try {
-      await revokeApiKey(key.key_id)
-      message.success('密钥已吊销')
-      await loadKeys()
-    } catch (err) {
-      message.error(err instanceof Error ? err.message : '吊销失败')
     }
   }
 
@@ -475,7 +425,6 @@ export default function TeamPage() {
 
   // --- 派生 ---
 
-  const activeKeyCount = useMemo(() => apiKeys.filter((key) => !key.revoked_at).length, [apiKeys])
   const pendingShareCount = useMemo(
     () => shares.filter((item) => item.status === 'pending').length,
     [shares],
@@ -484,12 +433,6 @@ export default function TeamPage() {
     () => groups.reduce((sum, group) => sum + group.pending_count, 0),
     [groups],
   )
-  // 团队待办数上报到全局徽标，侧栏与顶栏切换器图标同步提示
-  const teamBadge = useMemo(() => {
-    const count = pendingShareCount + pendingMemberCount
-    return count > 0 ? { count, warning: true } : null
-  }, [pendingShareCount, pendingMemberCount])
-  useReportBadge('team', teamBadge)
 
   // --- 成员表 ---
 
@@ -1226,78 +1169,6 @@ export default function TeamPage() {
     </Card>
   )
 
-  // --- 密钥 ---
-
-  const keysTab = (
-    <Card
-      variant="borderless"
-      title="对外接口密钥"
-      extra={
-        <Button icon={<PlusOutlined />} onClick={() => setCreatingKey(true)}>
-          新建密钥
-        </Button>
-      }
-    >
-      <Typography.Paragraph type="secondary" style={{ marginBottom: 12 }}>
-        其他系统用 <Typography.Text code>X-API-Key</Typography.Text> 调用
-        <Typography.Text code> /api/v1/tasks </Typography.Text>
-        提交任务并取回
-        Markdown。密钥权限与签发成员一致，检索范围按该成员的能力集合判定；明文只显示一次。
-      </Typography.Paragraph>
-      <Table<ApiKey>
-        rowKey="key_id"
-        size="small"
-        loading={keyLoading}
-        pagination={false}
-        dataSource={apiKeys}
-        scroll={{ x: 'max-content' }}
-        locale={{
-          emptyText: <EmptyState title="还没有密钥" hint="新建一个，用于外部系统对接" />,
-        }}
-        columns={[
-          { title: '名称', dataIndex: 'label', render: (value: string) => value || '未命名' },
-          {
-            title: '状态',
-            dataIndex: 'revoked_at',
-            width: 110,
-            render: (value: string | null) => (
-              <Tag color={value ? 'default' : 'green'}>{value ? '已吊销' : '有效'}</Tag>
-            ),
-          },
-          {
-            title: '创建时间',
-            dataIndex: 'created_at',
-            width: 170,
-            render: (value: string) => value.slice(0, 16).replace('T', ' '),
-          },
-          {
-            title: '最近调用',
-            dataIndex: 'last_used_at',
-            width: 170,
-            render: (value: string | null) =>
-              value ? value.slice(0, 16).replace('T', ' ') : '从未',
-          },
-          {
-            title: '操作',
-            key: 'actions',
-            width: 90,
-            render: (_value, record) =>
-              record.revoked_at ? null : (
-                <Popconfirm
-                  title="吊销后该密钥立即失效"
-                  onConfirm={() => void handleRevokeKey(record)}
-                >
-                  <Button type="link" danger size="small">
-                    吊销
-                  </Button>
-                </Popconfirm>
-              ),
-          },
-        ]}
-      />
-    </Card>
-  )
-
   const memberOptions = items
     .filter((item) => item.status === 'active')
     .map((item) => ({ value: item.user_id, label: item.display_name }))
@@ -1349,28 +1220,10 @@ export default function TeamPage() {
       children: graphTab,
     },
     {
-      key: 'keys',
-      label: `接口密钥（${activeKeyCount}）`,
-      icon: <KeyOutlined />,
-      children: keysTab,
-    },
-    {
-      key: 'mcp',
-      label: 'MCP 令牌',
-      icon: <ApiOutlined />,
-      children: <McpTokenPanel />,
-    },
-    {
       key: 'matrix',
       label: '权限矩阵',
       icon: <SafetyCertificateOutlined />,
       children: <PermissionMatrixPanel />,
-    },
-    {
-      key: 'assistant',
-      label: 'AI 助理',
-      icon: <RobotOutlined />,
-      children: <TeamAssistantPanel />,
     },
   ]
 
@@ -1382,7 +1235,6 @@ export default function TeamPage() {
     >
       <PageTabs
         label="团队管理分区"
-        className="tabbar--dense"
         activeKey={tab}
         onChange={setTab}
         items={tabItems.map((item) => ({
@@ -1478,40 +1330,6 @@ export default function TeamPage() {
             ]}
           />
         </Space>
-      </Modal>
-
-      {/* --- 新建密钥 --- */}
-      <Modal
-        title="新建密钥"
-        open={creatingKey}
-        onCancel={() => setCreatingKey(false)}
-        onOk={() => void handleCreateKey()}
-        okText="创建"
-        destroyOnHidden
-      >
-        <Input
-          placeholder="用途备注，例如：Jenkins 夜间报告"
-          value={newKeyLabel}
-          onChange={(event) => setNewKeyLabel(event.target.value)}
-        />
-      </Modal>
-
-      <Modal
-        title="密钥已创建"
-        open={Boolean(plainKey)}
-        onCancel={() => setPlainKey('')}
-        footer={
-          <Button type="primary" onClick={() => setPlainKey('')}>
-            我已保存
-          </Button>
-        }
-      >
-        <Typography.Paragraph type="warning">
-          此行只显示一次，关闭后无法再次查看；请立即复制保存。
-        </Typography.Paragraph>
-        <Typography.Paragraph code copyable={{ text: plainKey }}>
-          {plainKey}
-        </Typography.Paragraph>
       </Modal>
 
       {/* --- 新增成员 --- */}

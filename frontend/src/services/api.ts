@@ -47,6 +47,7 @@ import type {
   TaskEvent,
   TaskListResponse,
   TaskState,
+  TeamPendingSummary,
   TeamProposal,
   TeamProposalList,
 } from '../types/api'
@@ -1126,4 +1127,9 @@ export function rejectTeamProposal(proposalId: string, note = ''): Promise<TeamP
 
 export function listTeamProposals(limit = 20): Promise<TeamProposalList> {
   return request<TeamProposalList>(`/team/assistant/proposals?limit=${limit}`)
+}
+
+/** 团队待办汇总：侧栏徽标用，不依赖团队页是否已打开。 */
+export function getTeamPendingSummary(): Promise<TeamPendingSummary> {
+  return request<TeamPendingSummary>('/team/pending-summary')
 }

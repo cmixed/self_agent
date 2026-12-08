@@ -811,3 +811,8 @@ export interface TeamProposalList {
   items: TeamProposal[]
   pending_count: number
 }
+
+export interface TeamPendingSummary {
+  pending_shares: number
+  pending_group_members: number
+}

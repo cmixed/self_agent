@@ -47,6 +47,7 @@ describe('NavProvider', () => {
       'skills',
       'memory',
       'team',
+      'integrations',
       'providers',
       'settings',
     ])

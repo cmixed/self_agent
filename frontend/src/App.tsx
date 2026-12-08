@@ -4,6 +4,7 @@ import {
   BulbOutlined,
   DatabaseOutlined,
   HistoryOutlined,
+  LinkOutlined,
   MenuFoldOutlined,
   MenuOutlined,
   MenuUnfoldOutlined,
@@ -48,6 +49,7 @@ import PageSwitcher from './components/PageSwitcher'
 import { PageSearchBar, PageSearchProvider, usePageSearch } from './components/PageSearch'
 import QuickSearch from './components/QuickSearch'
 import ShortcutHelp from './components/ShortcutHelp'
+import { getTeamPendingSummary } from './services/api'
 import { fetchMe, getCachedUser, getToken, logout, onUnauthorized } from './services/auth'
 import { prefetchPage } from './pages/preload'
 import { prefetchAfterBoot } from './services/prefetch'
@@ -58,7 +60,7 @@ import type { PageBadge } from './state/badges'
 import { ShortcutProvider, useShortcut, useShortcuts } from './state/shortcuts'
 import { useHealth } from './hooks/useHealth'
 import { useIsNarrow } from './hooks/useIsNarrow'
-import { NavProvider, useNav } from './state/nav'
+import { ADMIN_ONLY_PAGES, NavProvider, useNav } from './state/nav'
 import type { PageKey } from './state/nav'
 import { TaskRunProvider, useTaskList } from './state/taskRun'
 import { APP_VERSION, BRAND_NAME, LAYOUT, buildThemeConfig } from './theme/config'
@@ -74,6 +76,7 @@ const ProvidersPage = lazy(() => import('./pages/Providers'))
 const HistoryPage = lazy(() => import('./pages/History'))
 const MemoryPage = lazy(() => import('./pages/Memory'))
 const TeamPage = lazy(() => import('./pages/Members'))
+const IntegrationsPage = lazy(() => import('./pages/Integrations'))
 const SettingsPage = lazy(() => import('./pages/Settings'))
 const LoginPage = lazy(() => import('./pages/Login'))
 
@@ -142,6 +145,13 @@ const PAGE_META: PageMeta[] = [
     icon: <TeamOutlined />,
     title: '团队管理',
     description: '成员、分组、共享与权限集中管理。',
+  },
+  {
+    key: 'integrations',
+    label: '接入与自动化',
+    icon: <LinkOutlined />,
+    title: '接入与自动化',
+    description: '接口密钥、MCP 令牌与 AI 助理：程序与模型操作团队的三种通道。',
   },
   {
     key: 'providers',
@@ -323,6 +333,35 @@ function AppShell({
   }, [running, runningTasks.length, finishedTasks.length])
   useReportBadge('workspace', workspaceBadge)
 
+  // 团队待办徽标：由应用壳自己拉，不依赖团队页是否打开过。
+  // 原来这个数字由团队页上报，用户从没进过团队页就永远看不到——徽标成了摆设。
+  const [teamPending, setTeamPending] = useState({ shares: 0, members: 0 })
+  const loadTeamPending = useCallback(async () => {
+    if (getCachedUser()?.role !== 'admin') return
+    try {
+      const summary = await getTeamPendingSummary()
+      setTeamPending({ shares: summary.pending_shares, members: summary.pending_group_members })
+    } catch {
+      // 失败静默：徽标不是关键路径，下次刷新会再试
+    }
+  }, [])
+  useEffect(() => {
+    void loadTeamPending()
+  }, [loadTeamPending])
+  // 处理完一条审批后页面会派发 app:refresh，徽标跟着重算
+  useEffect(() => {
+    const handler = () => {
+      void loadTeamPending()
+    }
+    window.addEventListener('app:refresh', handler)
+    return () => window.removeEventListener('app:refresh', handler)
+  }, [loadTeamPending])
+  const teamBadge = useMemo<PageBadge>(() => {
+    const count = teamPending.shares + teamPending.members
+    return count > 0 ? { count, warning: true } : {}
+  }, [teamPending])
+  useReportBadge('team', teamBadge)
+
   const menuTheme = resolvedMode === 'dark' ? 'dark' : 'light'
   const healthy = health?.status === 'ok'
   const healthColor = !loaded ? 'default' : healthy ? 'success' : 'error'
@@ -342,16 +381,16 @@ function AppShell({
     window.dispatchEvent(new CustomEvent('app:refresh'))
   }, [reload])
 
-  // 成员管理只对管理员开放：非管理员不显示入口（后端仍会二次校验）
+  // 团队管理 / 接入与自动化都涉及凭证与越权：只对管理员开放入口（后端仍会二次校验）
   const userRole = getCachedUser()?.role
   const visiblePages = useMemo(
-    () => PAGE_META.filter((item) => item.key !== 'team' || userRole === 'admin'),
+    () => PAGE_META.filter((item) => userRole === 'admin' || !ADMIN_ONLY_PAGES.includes(item.key)),
     [userRole],
   )
-  // 「团队管理 / 模型服务 / 设置」属于配置类页面，整组放在分隔线下方；
-  // 非管理员看不到团队管理时，线自动上移到「模型服务」之前。
-  const configGroupStart = visiblePages.findIndex(
-    (item) => item.key === 'team' || item.key === 'providers' || item.key === 'settings',
+  // 「团队管理 / 接入与自动化 / 模型服务 / 设置」属于配置类页面，整组放在分隔线下方；
+  // 非管理员看不到前两个时，线自动上移到「模型服务」之前。
+  const configGroupStart = visiblePages.findIndex((item) =>
+    ['team', 'integrations', 'providers', 'settings'].includes(item.key),
   )
   const menuItems: MenuProps['items'] = visiblePages.flatMap((item, index) => {
     const badge = badges[item.key]
@@ -435,6 +474,7 @@ function AppShell({
       skills: <SkillsPage />,
       memory: <MemoryPage />,
       team: <TeamPage />,
+      integrations: <IntegrationsPage />,
       providers: <ProvidersPage />,
       settings: (
         <SettingsPage

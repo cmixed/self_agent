@@ -6,7 +6,7 @@ import { listCategories, listDocuments, listKnowledgeBases } from './api'
 /** 最可能被点开的三个页面：先预热。 */
 const PRIORITY_PAGES: PageKey[] = ['knowledge', 'presets', 'history']
 /** 其余页面：等首屏完全稳定后再预热，避免和首屏数据抢带宽。 */
-const REST_PAGES: PageKey[] = ['skills', 'memory', 'team', 'providers', 'settings']
+const REST_PAGES: PageKey[] = ['skills', 'memory', 'team', 'integrations', 'providers', 'settings']
 
 async function prefetchCommonResources(): Promise<void> {
   // 失败静默：预取只是加速，真正进入页面时还会再请求一次

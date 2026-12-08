@@ -9,10 +9,17 @@ export const PAGES = [
   'skills',
   'memory',
   'team',
+  'integrations',
   'providers',
   'settings',
 ] as const
 export type PageKey = (typeof PAGES)[number]
+
+/**
+ * 仅管理员可见的页面。侧栏、顶栏切换器、全局搜索与 G 序列键都按这份清单过滤，
+ * 避免「加了一个新管理员页、却漏掉某个入口」——后端仍会逐个端点二次校验。
+ */
+export const ADMIN_ONLY_PAGES: PageKey[] = ['team', 'integrations']
 
 interface NavValue {
   page: PageKey
