@@ -466,14 +466,6 @@ export default function TeamPage() {
 
   // --- 派生 ---
 
-  const adminCount = useMemo(
-    () => items.filter((item) => item.role === 'admin' && item.status === 'active').length,
-    [items],
-  )
-  const memberCount = useMemo(
-    () => items.filter((item) => item.role === 'member' && item.status === 'active').length,
-    [items],
-  )
   const activeKeyCount = useMemo(() => apiKeys.filter((key) => !key.revoked_at).length, [apiKeys])
   const pendingShareCount = useMemo(
     () => shares.filter((item) => item.status === 'pending').length,
@@ -1361,6 +1353,7 @@ export default function TeamPage() {
     >
       <PageTabs
         label="团队管理分区"
+        className="tabbar--dense"
         activeKey={tab}
         onChange={setTab}
         items={tabItems.map((item) => ({
@@ -1373,32 +1366,19 @@ export default function TeamPage() {
           ),
         }))}
         extra={
-          <>
+          /* 「成员数」与「共享待审批」在标签文字里已经有了，再摆一枚胶囊
+             只是把同一个数字说两遍；这里只留标签上没有的信息：待入组申请。
+             为 0 时不渲染，右端保持空白。 */
+          pendingMemberCount > 0 ? (
             <button
               type="button"
-              className="tabbar__stat tabbar__stat--secondary"
-              title={`管理员 ${adminCount} 人 · 普通成员 ${memberCount} 人`}
-              onClick={() => setTab('members')}
-            >
-              <TeamOutlined /> 成员 <b>{adminCount + memberCount}</b>
-            </button>
-            <button
-              type="button"
-              className={`tabbar__stat${pendingShareCount > 0 ? ' is-warning' : ''}`}
-              onClick={() => setTab('shares')}
-            >
-              <SafetyOutlined /> 待审批 <b>{pendingShareCount}</b>
-            </button>
-            <button
-              type="button"
-              className={`tabbar__stat tabbar__stat--secondary${
-                pendingMemberCount > 0 ? ' is-warning' : ''
-              }`}
+              className="tabbar__stat is-warning"
+              title={`${pendingMemberCount} 条入组申请等待审批`}
               onClick={() => setTab('groups')}
             >
               <UsergroupAddOutlined /> 待入组 <b>{pendingMemberCount}</b>
             </button>
-          </>
+          ) : null
         }
       />
 

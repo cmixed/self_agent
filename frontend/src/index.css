@@ -571,10 +571,10 @@ html[data-theme='dark'] body {
 /* 顶栏右侧动作：可选板块切换胶囊 */
 .app-header-right {
   display: flex;
+  flex: 0 0 auto;
   align-items: center;
   gap: var(--ws-space-1);
   margin-left: auto;
-  min-width: 0;
 }
 
 /* 顶栏页内搜索：只在 dock 按钮 / `/` 展开时渲染，收起时不占空间 */
@@ -605,6 +605,7 @@ html[data-theme='dark'] body {
 
 .page-switcher {
   display: flex;
+  flex: 0 0 auto;
   align-items: center;
   gap: 2px;
   padding: 3px;
@@ -3574,7 +3575,7 @@ html[data-theme='dark'] body {
   min-width: 0;
   display: flex;
   align-items: baseline;
-  gap: 12px;
+  gap: var(--ws-space-2);
   overflow: hidden;
 }
 
@@ -3587,6 +3588,8 @@ html[data-theme='dark'] body {
 }
 
 .app-header-title__desc {
+  /* 说明是「让位方」：标题与右侧图标都固定，只有它可以被压缩并省略 */
+  flex: 0 1 auto;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -4298,15 +4301,26 @@ html[data-theme='dark'] .ant-checkbox-inner {
   }
 }
 
-/* --- 团队操作提案：AI 出方案、人逐条审批 ----------------------------------- */
+/* 八块分区在 1100 档放不下：这一段只收图标，文字仍是主要识别。
+   不裁首项、也不靠横向滚动——滚动会让「还有几块」变得不可见。 */
+@media (max-width: 1200px) {
+  .tabbar--dense .anticon {
+    display: none;
+  }
 
-/* 八块分区 + 三枚状态胶囊在 1440 档会互相挤压：成员数与待入组数在标签上
-   已有计数，先让位给真正有待办语义的「待审批」。 */
-@media (max-width: 1500px) {
-  .tabbar__stat--secondary {
+  /* 去掉图标后短标签（「AI 助理」）仍是 92px 就浪费：压到 76px 把余量让给长标签 */
+  .tabbar--dense .tabbar__item {
+    min-width: 76px;
+  }
+
+  /* 八块分区已经占满一行，再挤一枚胶囊会露出半截：窄屏先让信息让位，
+     待入组数在「分组」分区里仍可见。 */
+  .tabbar--dense .tabbar__extra {
     display: none;
   }
 }
+
+/* --- 团队操作提案：AI 出方案、人逐条审批 ----------------------------------- */
 
 .op-row {
   display: flex;
