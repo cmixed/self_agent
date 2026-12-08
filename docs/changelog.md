@@ -581,3 +581,19 @@ AI 助理默认选中，溢出 0；前端 155 passed，`npm run check` 通过。
 **验证方式**：Playwright 实测八页内容底部偏差均在 2px 以内（工作台 1034 / 1035，
 预设任务 544 / 546）；1440 / 1100 两档横向溢出均为 0，深浅两色截图确认结构可读。
 前端 155 passed，`npm run check` / `build` 通过。
+
+## 修掉大屏下骨架屏偏左、替换时向右跳
+
+**变更**：`PageSkeleton` 外层补上与 `PageContainer` 同构的 `.page-container`，
+并按 `theme/config.ts` 新增的 `PAGE_MAX_WIDTHS[page]` 限宽；七个页面里各自写死的
+`PAGE_MAX_WIDTH` 字面量改为取自同一份映射，`PageContainer` 的默认值也改成
+`LAYOUT.pageMaxWidth`。
+
+**原因**：骨架此前直接挂在 `.app-layer` 下、不限宽，而真实页面是
+`.page-container { max-width; margin: 0 auto }`。视口宽于限宽（>1200）时骨架贴左铺满、
+真内容居中，替换瞬间整块右移。此前只量了 1440 / 1100 两档的**纵向**偏差与横向溢出，
+没有量左边缘，因此漏检；窄屏下两者宽度本来就等于容器宽，问题不显形。
+
+**验证**：新增 `PageSkeleton.test.tsx`（10 页 + 兜底共 11 例），断言骨架根节点带
+`page-container` 且 `max-width` 与 `PAGE_MAX_WIDTHS` 一致——限宽从此同源，不会再漂。
+前端 166 passed，`npm run check` / `build` 通过。
