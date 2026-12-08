@@ -320,3 +320,61 @@ cd frontend && npm run check && npm test && npm run build
 ```
 
 前端 155 passed；构建通过。
+
+## 2026-12-08
+
+### 团队操作提案（AI 助理）
+
+- 新增 `op_proposals` 表与 `app/memory/team_assistant.py`：提案是**一次性**的，
+  `status` 只能从 `pending` 流转一次，执行后不可重放，因此不建去重表。
+- 新增 `app/services/team_assistant_service.py`：把一句自然语言指令翻译成
+  **声明式操作计划**，逐条做业务校验后交给人工审批；`confirm()` 再逐条调用
+  既有 `GroupService` / `KnowledgeService` / `CollectionService` 执行——权限仍由
+  `access.py` 结算，AI 拿不到绕过权限引擎的路径。
+- 新增 `app/api/team_assistant.py` 五个端点：`plan` / `proposals`（列表、单个）/
+  `confirm` / `reject`。`plan` 与 `confirm` 刻意分成两个请求，把「人必须先看
+  一眼」写进协议。
+- 版本新增前端第 8 块分区「AI 助理」（`TeamAssistantPanel`）：一句话输入 +
+  逐条方案卡片（类型、目标、变更前 → 后、不可执行原因）+ 单条勾选 + 全选 /
+  清空 / 全部驳回 + 逐条执行结果。执行后方案转只读留痕。
+
+**为什么**：系统此前只有两条「AI 改团队」的路径——表单 CRUD 和面向外部
+客户端的 MCP 工具。后者虽然有两段式确认（preview token → confirm），但审批
+发生在**外部 AI 对话里**，界面看不到、也无从批准。团队管理是权限敏感面，
+需要一条「AI 只提案、人在系统里点头」的正规通路。
+
+### 实现中踩到并修掉的四个真实问题
+
+- **模型输出不是纯 JSON**：`json_mode` 不保证纯 JSON，实测 DeepSeek 仍会带
+  `## 操作计划` 标题和 ```` ```json ```` 围栏。改为自己从输出里抠 JSON 主体，
+  并加一次追问重试；连花括号都找不到才判失败。
+- **字段名与枚举不走契约**：模型写 `op` 而不是 `kind`、把成员写成 `member`、
+  角色写「编辑者」。在 schema 的 `before` 校验里做同义归并（别名 + 大小写 +
+  中文角色），未知操作类型落到「不可执行」而不是让整份方案解析失败。
+  原则是**契约宽、校验严**。
+- **同批依赖被误判**：「先建组、再加人」时第二条在预览阶段组还不存在，
+  会被判「分组不存在」；「先加人、再改角色」同理。`_Index` 增加
+  `draft_groups` / `draft_members`，让同一份计划内的条目互相可见。
+- **标签栏第 8 块导致胶囊挤压**：`.tabbar__tabs` 有横向滚动兜底（首项不会被裁），
+  但三枚状态胶囊会挤占标签空间。窄屏（≤1500px）隐藏「成员」「待入组」——
+  数字在标签上已有；「待审批」保留，因为它承载待办语义。
+
+**验证方式**：
+
+```text
+cd backend  && uv run ruff format --check . && uv run ruff check . && uv run pyright && uv run pytest -q
+cd frontend && npm run check && npm test && npm run build
+```
+
+后端 700 passed（新增 `tests/test_team_assistant_api.py` 18 项，覆盖：出方案不写
+业务数据、对象不存在 / 越权 / 已在组内标不可执行、只执行勾选条目、重放 409、
+目标被删后落 partial、驳回无副作用、他人提案 403、过期拒绝、授权按能力档位
+落地、Markdown 围栏与字段别名容错、追问一次后成功、两次失败才报错、
+同批新建组与同批加入成员的改角色）。
+
+前端 155 passed，构建通过。
+
+另用**真实 DeepSeek Key** 走完整链路（真实 uvicorn + HTTP）：指令
+「新建「视觉理解组」，把陈思远和林晓加进去，两人都是编辑者」→ 方案 5/5 可执行 →
+确认前组不存在 → 确认后 `applied`，5 条全成功 → 复核陈思远、林晓均为编辑者 →
+重放返回 409。Playwright 截图覆盖深浅两色与执行前后两态。

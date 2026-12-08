@@ -301,6 +301,43 @@ write ⇒ read ⇒ list ⇒ search      # 高能力自动补齐低能力
 - **生命周期**：stdio 进程独立初始化 SQLite 并 bootstrap 管理员；
   Python 3.14 的 `mcp>=2.3` 中 `FastMCP` 已改名 `MCPServer`。
 
+### 4.12.3 团队操作提案：AI 出方案，人来批
+
+`app/services/team_assistant_service.py` 把「一句话指令」变成「可审批的操作计划」，
+面向没有外部 AI 客户端、直接在界面上管理团队的场景（MCP 面向外部客户端）。
+
+```text
+指令 ──► plan()      ──► op_proposals（pending）     不写业务数据
+                            │
+                            ▼
+                       审批台（前端「AI 助理」）
+                            │
+              ┌─────────────┴─────────────┐
+              ▼                           ▼
+        confirm(选中条目)            reject(整体驳回)
+              │
+              ▼
+  逐条 GroupService / KnowledgeService / CollectionService
+```
+
+- **解析层只做翻译**：团队快照（成员 / 分组 / 库 / 资料集）注入提示词，模型
+  输出 `TeamOpPlan`。计划里**只有名字没有 id**——模型记不住 uuid，让它编 id
+  只会把幻觉写进执行层。
+- **校验层决定可行性**：逐条 `_preview_*` 把名字解析成真实对象，解析不到、
+  已在组内、会移除最后一个编辑者、没有该分组管理权——都标为 `valid=false`
+  并附原因，**单条失败不拖垮整份方案**。
+- **执行层守住权限**：`confirm()` 逐条调用既有 service，权限仍由 `access.py`
+  结算。AI 拿不到绕过权限引擎的路径，与 §4.1「Agent 不直接操作 ChromaDB」同源。
+- **同批依赖**：`_Index` 维护 `draft_groups` / `draft_members`，让「先建组再加人」
+  「先加人再改角色」在同一份计划内互相可见，不会被误判成「对象不存在」。
+- **契约宽、校验严**：模型的常见偏差（Markdown 围栏、`op`/`member` 字段名、
+  中文角色、把成员名写进 `name`）在 schema 的 `before` 校验里归并；未知操作类型
+  落到 `_invalid`，而不是让整次解析失败。
+- **幂等**：`op_proposals.status` 只能从 `pending` 流转一次（`decide()` 带
+  `WHERE status='pending'`），执行后不可重放；过期提案（30 分钟）一律拒绝确认。
+- **硬拒绝**：删除成员 / 删库 / 删资料集 / 改密码 / 签发密钥在入口就 422，
+  连方案都不生成——不可逆或涉及凭据的操作必须人在界面上亲自完成。
+
 ### 4.13 导航与搜索分层
 
 前端只保留一套导航分层，避免同一个动作在顶栏、dock、侧栏重复出现：

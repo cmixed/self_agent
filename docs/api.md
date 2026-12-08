@@ -157,3 +157,74 @@ confirm_import_members。
 成员导入先 preview 再 confirm。
 
 成员导入必须两步：先 preview 得到 token 与计划，确认后 confirm 才写入。
+
+## 11. 团队操作提案（AI 助理）
+
+面向界面内的「一句话改团队」：AI 只产出计划，人批准后才执行。
+
+```text
+POST /api/team/assistant/plan                     {instruction, dry_run?}
+GET  /api/team/assistant/proposals?limit=20
+GET  /api/team/assistant/proposals/{id}
+POST /api/team/assistant/proposals/{id}/confirm   {approved_op_ids?, note?}
+POST /api/team/assistant/proposals/{id}/reject    {note?}
+```
+
+### 出方案
+
+```json
+{ "instruction": "把何川加进工程组，角色设为编辑者" }
+```
+
+返回一份**待审批**方案，**不执行任何操作**：
+
+```json
+{
+  "proposal_id": "prop-1a2b3c4d5e6f",
+  "status": "pending",
+  "summary": "将何川加入工程组，并设置组内角色为编辑者",
+  "executable_count": 2,
+  "expires_at": "2026-12-08T03:30:00+00:00",
+  "ops": [
+    {
+      "op_id": "op-1",
+      "kind": "add_group_member",
+      "summary": "把何川加入工程组",
+      "target": "工程组 / 何川",
+      "diff": [
+        { "field": "状态", "before": "不在组内", "after": "在组内" },
+        { "field": "角色", "before": "—", "after": "组内成员" }
+      ],
+      "valid": true,
+      "error": null,
+      "risk": "normal"
+    }
+  ]
+}
+```
+
+`valid=false` 的条目保留在方案里并带 `error`（如「找不到名为「X」的分组」
+「该分组只剩这一位编辑者」），审批人能看到**为什么做不了**，而不是条目凭空消失。
+`risk=elevated` 标记移除成员、降级角色这类需要多看一眼的操作。
+
+`dry_run=true` 时不落库，只回方案供试看。
+
+### 审批执行
+
+`approved_op_ids` 省略 = 批准全部可执行项；传 `[]` = 整体驳回。
+
+```json
+{ "approved_op_ids": ["op-1"], "note": "先加一个人看看" }
+```
+
+返回 `status` 为 `applied`（全成功）/ `partial`（有失败）/ `rejected`，
+`results[]` 逐条给出 `applied` / `failed` / `skipped` 与原因。执行是**逐条**的：
+单条失败不回滚已成功项，也不中断后续条目。
+
+### 约束
+
+- 同一提案只能确认一次：第二次返回 409。
+- 提案 30 分钟过期，过期后 409，必须重新生成。
+- 只有提案生成者（或系统管理员）能确认 / 驳回，其余成员 403。
+- 删除成员、删知识库、删资料集、改密码、签发密钥：指令入口直接 422。
+- 执行时权限仍由 `access.py` 结算；AI 不会绕过权限引擎。

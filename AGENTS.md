@@ -814,6 +814,7 @@ document_categories   # 文档 ↔ 类别映射（文档本体在 Chroma）
 collections           # 资料集：若干知识库的聚合容器（只组织 + 批量授权入口）
 collection_kbs        # 资料集 ↔ 知识库映射
 mcp_tokens            # MCP 专用令牌：外部 AI 客户端接入，按 scope 限权
+op_proposals          # 团队操作提案：AI 出计划，人批准后逐条执行
 ```
 
 资料集（`collections` / `collection_kbs`）只把若干库组织在一起、提供批量授权入口，
@@ -824,6 +825,20 @@ mcp_tokens            # MCP 专用令牌：外部 AI 客户端接入，按 scope
 知识库组织（`categories` / `document_categories`）：文档本体仍在 Chroma，
 SQLite 只存**组织关系**；一个文档可属多个类别；删除类别只清理映射、
 文档保留；删除文档时一并清理其映射。任务范围解析（类别 ∪ 单文档）走这里。
+
+团队操作提案（`op_proposals`）：自然语言指令 → AI 产出的**声明式操作计划** →
+人工审批 → 逐条执行。三条硬边界：
+
+1. **AI 只写计划，不执行**。`plan()` 除了本表一行之外不改任何业务数据。
+2. **执行回到既有 service**。`confirm()` 逐条调用 `GroupService` /
+   `KnowledgeService` / `CollectionService`，权限仍由 `access.py` 结算——
+   Agent 拿不到任何绕过权限引擎的路径（§4.1 的同一条原则）。
+3. **计划里只有名字，没有 id**。模型负责翻译意图，服务端负责把「视觉组」
+   「张三」解析成真实对象；解析不到就是「不可执行项」，带原因交给审批人，
+   而不是猜。
+
+`status` 一次性流转（`pending` → `applied` / `partial` / `rejected` / `expired`），
+执行后不可重放——幂等由状态机保证，不额外建去重表。表内不存任何凭据。
 
 `task_runs` 是**尝试表**：一个任务可以有多次运行记录（首次执行 / 继续生成 /
 重新生成），用 `attempt_no` 递增区分，**不得覆盖**此前的失败记录：
@@ -1294,6 +1309,12 @@ GET    /api/access/matrix?subject_id=...    成员权限矩阵（管理员或本
 GET    /api/mcp-tokens                      MCP 令牌列表
 POST   /api/mcp-tokens                      签发（默认只读 scope）
 DELETE /api/mcp-tokens/{id}                 吊销
+
+POST   /api/team/assistant/plan             指令 → 待审批方案（不执行）
+GET    /api/team/assistant/proposals        我的提案历史
+GET    /api/team/assistant/proposals/{id}   单个提案
+POST   /api/team/assistant/proposals/{id}/confirm   执行被批准的条目
+POST   /api/team/assistant/proposals/{id}/reject    整体驳回
 ```
 
 推荐：
