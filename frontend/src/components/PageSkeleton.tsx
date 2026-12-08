@@ -34,9 +34,9 @@ function Tabs({ count = 4 }: { count?: number }) {
 }
 
 /** 卡片头部占位：真实 AntD Card head 的 min-height 是 38（size=small）/ 56（默认）。 */
-function PanelHead({ height = 56 }: { height?: number }) {
+function PanelHead({ height = 56, gap = 12 }: { height?: number; gap?: number }) {
   return (
-    <div className="sk-panel__head" style={{ height }} aria-hidden="true">
+    <div className="sk-panel__head" style={{ height, marginBottom: gap }} aria-hidden="true">
       <div className="sk-line" style={{ width: 132 }} />
       <div className="sk-line sk-line--btn" />
     </div>
@@ -121,28 +121,43 @@ function WorkspaceSkeleton() {
   )
 }
 
+/** 顶部横向条：对应知识库的 StatStrip 指标条、模型服务的「当前使用」提示条。 */
+function ToolsBar({ height }: { height: number }) {
+  return <div className="sk-tools" style={{ height }} aria-hidden="true" />
+}
+
 function KnowledgeSkeleton() {
   return (
     <div className="page-skeleton page-skeleton--knowledge" aria-hidden="true">
       <Tabs count={3} />
+      <ToolsBar height={75} />
       <div className="sk-kb-layout">
         <div className="sk-kb-side">
           <div className="sk-panel">
             <PanelHead height={38} />
-            <div className="sk-lines">
-              <div className="sk-line" style={{ width: '86%' }} />
-              <div className="sk-line" style={{ width: '72%' }} />
-              <div className="sk-line" style={{ width: '80%' }} />
-              <div className="sk-line" style={{ width: '64%' }} />
+            <div className="sk-rows">
+              {Array.from({ length: 6 }, (_, index) => (
+                <div
+                  key={index}
+                  className="sk-row"
+                  style={{ width: 156 - index * 10, height: 34 }}
+                />
+              ))}
             </div>
           </div>
-          <CardBlock height={120} />
+          <CardBlock height={258} />
         </div>
         <div className="sk-kb-main">
+          {/* 右卡是默认尺寸：卡头 56，卡头与表头之间还有筛选条与一段说明（合计 148） */}
           <div className="sk-panel">
-            <PanelHead height={38} />
-            <Table rows={5} headH={43} rowH={49} />
+            <PanelHead height={56} />
+            <div className="sk-tools-gap">
+              <ToolsBar height={100} />
+            </div>
+            <Lines count={2} width="58%" />
+            <Table rows={4} headH={43} rowH={49} />
           </div>
+          <CardBlock height={249} />
         </div>
       </div>
     </div>
@@ -242,24 +257,27 @@ function IntegrationsSkeleton() {
   )
 }
 
+/** 模型服务：顶部「当前使用」提示条 + 服务表格卡（带卡头）+ 模板卡，无分区标签。 */
 function ProvidersSkeleton() {
   return (
     <div className="page-skeleton page-skeleton--providers" aria-hidden="true">
+      <ToolsBar height={97} />
       <div className="sk-panel">
-        <div className="sk-section-title sk-section-title--short" />
-        <Table rows={3} />
+        <PanelHead height={56} gap={28} />
+        <Table rows={4} headH={43} rowH={43} />
       </div>
-      <CardBlock height={140} />
+      <CardBlock height={167} />
     </div>
   )
 }
 
+/** 设置：5 个分区 + 两张设置卡（页面 max-width 1080）。 */
 function SettingsSkeleton() {
   return (
     <div className="page-skeleton page-skeleton--settings" aria-hidden="true">
-      <Tabs count={4} />
-      <CardBlock height={200} />
-      <CardBlock height={160} />
+      <Tabs count={5} />
+      <CardBlock height={216} />
+      <CardBlock height={146} />
     </div>
   )
 }

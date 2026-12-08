@@ -3150,6 +3150,34 @@ html[data-theme='dark'] body {
   border-radius: 999px;
 }
 
+/* 顶部横向条：知识库的 StatStrip（75）、模型服务的提示条（97） */
+.sk-tools {
+  border-radius: var(--ws-radius-lg);
+  background: var(--ws-surface-card);
+  box-shadow:
+    inset 0 1px 0 var(--ws-sheen),
+    inset 0 0 0 1px var(--ws-edge);
+}
+
+/* 列表项占位：分类列表一行的高度 */
+.sk-rows {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ws-space-2);
+}
+
+/* 卡片内工具条与下方内容的间距 */
+.sk-tools-gap {
+  margin-bottom: var(--ws-space-4);
+}
+
+.sk-row {
+  height: 32px;
+  border-radius: var(--ws-radius-sm);
+  background: var(--ws-chip);
+  box-shadow: inset 0 1px 0 var(--ws-chip-sheen);
+}
+
 /* 空状态占位：图标圆 + 一行说明 */
 .sk-empty {
   display: flex;
@@ -3227,17 +3255,17 @@ html[data-theme='dark'] body {
   border-radius: var(--ws-radius-lg);
 }
 
-/* knowledge：左侧分类栏 + 右侧文档表格 */
+/* knowledge：左侧分类栏 + 右侧文档表格（实测列宽 248 / 866，间距 16） */
 .sk-kb-layout {
   display: grid;
-  grid-template-columns: 260px minmax(0, 1fr);
+  grid-template-columns: 248px minmax(0, 1fr);
   gap: var(--ws-gap);
   flex: 1;
 }
 .sk-kb-side {
   display: flex;
   flex-direction: column;
-  gap: var(--ws-gap);
+  gap: var(--ws-space-3);
 }
 .sk-kb-side .sk-card {
   height: 180px;
@@ -3245,7 +3273,8 @@ html[data-theme='dark'] body {
 .sk-kb-main {
   display: flex;
   flex-direction: column;
-  gap: var(--ws-gap);
+  /* 右栏两张卡在真实页面里紧贴：实测 247 + 511 = 758，卡二正好从 758 起 */
+  gap: 0;
   min-width: 0;
 }
 
@@ -3297,12 +3326,9 @@ html[data-theme='dark'] body {
   border-radius: var(--ws-radius-lg);
 }
 
-/* settings：窄表单列 */
+/* settings：页面宽度 1080（与真实 PageContainer maxWidth 一致） */
 .page-skeleton--settings {
-  max-width: 720px;
-}
-.page-skeleton--settings .sk-card {
-  height: 200px;
+  max-width: 1080px;
 }
 
 @media (max-width: 900px) {
