@@ -22,13 +22,43 @@ export interface PageSkeletonProps {
   page?: PageKey
 }
 
-/** 分区标签栏：度量与 `.tabbar` / `.tabbar__item` 一一对应，宽度由 flex 均分。 */
-function Tabs({ count = 4 }: { count?: number }) {
+/**
+ * 分区标签栏：度量与 `.tabbar` / `.tabbar__item` 一一对应，宽度由 flex 均分。
+ *
+ * `extra` 对应真实的 `.tabbar__extra`（预设页右端三个状态胶囊）：它会吃掉标签区
+ * 的宽度，不画它标签就会均分满宽，与真实不符。
+ */
+function Tabs({ count = 4, extra = false }: { count?: number; extra?: boolean }) {
   return (
     <div className="sk-tabs" aria-hidden="true">
-      {Array.from({ length: count }, (_, index) => (
-        <div key={index} className="sk-tab" />
-      ))}
+      <div className="sk-tabs__tabs">
+        {Array.from({ length: count }, (_, index) => (
+          <div key={index} className="sk-tab" />
+        ))}
+      </div>
+      {extra ? (
+        <div className="sk-tabs__extra">
+          <div className="sk-stat" />
+          <div className="sk-stat" />
+          <div className="sk-stat" />
+        </div>
+      ) : null}
+    </div>
+  )
+}
+
+/**
+ * `Section` 标题行占位：真实是 `align-items: baseline` 的一行——左标题 + 说明，
+ * 右操作区，高 28（无 extra 时 25）。此前用 16px 的单条，与真实差一档。
+ */
+function SectionHead({ extra = true }: { extra?: boolean }) {
+  return (
+    <div className="sk-section" aria-hidden="true">
+      <div className="sk-section__text">
+        <div className="sk-line sk-line--title" />
+        <div className="sk-line sk-line--desc" />
+      </div>
+      {extra ? <div className="sk-line sk-line--btn" /> : null}
     </div>
   )
 }
@@ -102,20 +132,84 @@ function CardBlock({ height = 160 }: { height?: number }) {
   return <div className="sk-card" style={{ height }} aria-hidden="true" />
 }
 
+/**
+ * 工作台空闲态：`Section` 标题 + 输入区 + `Section` + 6 张预设卡 + `Section` +
+ * 执行流程条 + 底部两张小卡（资料 / 最近任务）。
+ *
+ * 实测（1440×980）：标题行 28、输入区 304（输入框 88 + 两行选项各 46 + 操作行 34，
+ * 内边距 20、间距 16）、预设卡 366×107 两行、流程条 62、底部卡 181。
+ * 此前只画到预设卡就结束，底部整块（流程 + 双卡，约 300px）切换时直接长出来。
+ */
 function WorkspaceSkeleton() {
   return (
     <div className="page-skeleton page-skeleton--workspace" aria-hidden="true">
-      <div className="sk-section-title" />
+      <SectionHead />
       <div className="sk-compose">
         <div className="sk-compose__input" />
-        <div className="sk-compose__row" />
-        <div className="sk-compose__row sk-compose__row--short" />
+        <div className="sk-compose__row">
+          <div className="sk-line sk-line--label" />
+          <div className="sk-segmented" />
+          <div className="sk-line sk-line--chip" />
+          <div className="sk-line sk-line--btn" />
+        </div>
+        <div className="sk-compose__row">
+          <div className="sk-line sk-line--label" />
+          <div className="sk-segmented sk-segmented--short" />
+        </div>
+        <div className="sk-compose__actions">
+          <div className="sk-line sk-line--hint" />
+          <div className="sk-line sk-line--btn sk-line--btn-lg" />
+          <div className="sk-line sk-line--btn sk-line--btn-lg sk-line--btn-primary" />
+        </div>
       </div>
-      <div className="sk-section-title sk-section-title--short" />
+
+      <SectionHead />
       <div className="sk-preset-grid">
-        <div className="sk-preset" />
-        <div className="sk-preset" />
-        <div className="sk-preset" />
+        {Array.from({ length: 6 }, (_, index) => (
+          <div key={index} className="sk-preset">
+            <div className="sk-line sk-line--title" />
+            <div className="sk-line sk-line--desc" />
+            <div className="sk-preset__actions">
+              <div className="sk-line sk-line--btn" />
+              <div className="sk-line sk-line--btn" />
+            </div>
+          </div>
+        ))}
+      </div>
+
+      <SectionHead extra={false} />
+      <div className="sk-pipeline">
+        {Array.from({ length: 6 }, (_, index) => (
+          <div key={index} className="sk-pipeline__step" />
+        ))}
+      </div>
+
+      <div className="sk-idle-grid">
+        <div className="sk-panel sk-panel--small">
+          <PanelHead height={38} gap={0} />
+          <div className="sk-stat-strip">
+            <div className="sk-stat-strip__item">
+              <div className="sk-line sk-line--value" />
+              <div className="sk-line sk-line--label" />
+            </div>
+            <div className="sk-stat-strip__item">
+              <div className="sk-line sk-line--value" />
+              <div className="sk-line sk-line--label" />
+            </div>
+          </div>
+        </div>
+        <div className="sk-panel sk-panel--small">
+          <PanelHead height={38} gap={0} />
+          <div className="sk-recent">
+            {Array.from({ length: 4 }, (_, index) => (
+              <div key={index} className="sk-recent__row">
+                <div className="sk-dot" />
+                <div className="sk-line sk-line--query" />
+                <div className="sk-line sk-line--time" />
+              </div>
+            ))}
+          </div>
+        </div>
       </div>
     </div>
   )
@@ -164,17 +258,36 @@ function KnowledgeSkeleton() {
   )
 }
 
+/**
+ * 预设任务：标签栏（右端带三个状态胶囊）+ 一张卡片，网格在卡片**内部**。
+ *
+ * 实测（1440×980）：卡片内边距 20，网格 3 列 352×166、行距 16；
+ * 卡片内是标题行 28 + 说明 20 + 标签 22 + 代码行 19 + meta 19，间距 8。
+ * 此前把网格画在卡片外面、还多垫了一块 66px 的说明面板，整块错位。
+ */
 function PresetsSkeleton() {
   return (
     <div className="page-skeleton page-skeleton--presets" aria-hidden="true">
-      <Tabs count={2} />
+      <Tabs count={2} extra />
       <div className="sk-panel">
-        <Lines count={1} width="60%" />
-      </div>
-      <div className="sk-preset-grid">
-        <div className="sk-preset" />
-        <div className="sk-preset" />
-        <div className="sk-preset" />
+        <div className="sk-entity-grid">
+          {Array.from({ length: 5 }, (_, index) => (
+            <div key={index} className="sk-entity">
+              <div className="sk-entity__head">
+                <div className="sk-line sk-line--title" />
+                <div className="sk-entity__icons">
+                  <div className="sk-icon" />
+                  <div className="sk-icon" />
+                  <div className="sk-icon" />
+                </div>
+              </div>
+              <div className="sk-line sk-line--desc" />
+              <div className="sk-line sk-line--tag" />
+              <div className="sk-line sk-line--code" />
+              <div className="sk-line sk-line--meta" />
+            </div>
+          ))}
+        </div>
       </div>
     </div>
   )
@@ -297,7 +410,7 @@ const SKELETONS: Partial<Record<PageKey, () => ReactNode>> = {
 
 function ListFallback() {
   return (
-    <div className="page-skeleton" aria-hidden="true">
+    <div className="page-skeleton page-skeleton--fallback" aria-hidden="true">
       <Tabs count={4} />
       <div className="sk-panel">
         <Table rows={4} />

@@ -3049,19 +3049,22 @@ html[data-theme='dark'] body {
 }
 
 /* 懒加载占位：按页面形态渲染，替换成真实内容时不跳高度。
-   所有块只用 --ws-* 角色，遵循「面 + 一线 rim」的材质规则。 */
+   所有块只用 --ws-* 角色，遵循「面 + 一线 rim」的材质规则。
+   不设 min-height：骨架应当与真实内容等高，强行撑到 60vh 会让内容比骨架矮的页面
+   （如预设任务，实测 466）切换时整体向上跳。兜底骨架自己声明高度。 */
 .page-skeleton {
   display: flex;
   flex-direction: column;
   gap: var(--ws-gap);
+}
+.page-skeleton--fallback {
   min-height: 60vh;
 }
 
 /* 「面」：与卡片同底，靠 rim 分界 */
-.page-skeleton .sk-section-title,
 .page-skeleton .sk-compose__input,
-.page-skeleton .sk-compose__row,
 .page-skeleton .sk-preset,
+.page-skeleton .sk-entity,
 .page-skeleton .sk-card,
 .page-skeleton .sk-skill {
   border-radius: var(--ws-radius-sm);
@@ -3115,7 +3118,14 @@ html[data-theme='dark'] body {
 
 .sk-line--btn {
   width: 88px;
-  height: 32px;
+  height: 28px;
+  flex: none;
+}
+/* 大号按钮：只有工作台操作行是默认尺寸（34），其余都是 size=small（28） */
+.sk-line--btn-lg {
+  width: 110px;
+  height: 34px;
+  flex: none;
 }
 
 .sk-line--btn-primary {
@@ -3200,7 +3210,7 @@ html[data-theme='dark'] body {
 .sk-tabs {
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: var(--ws-space-4);
   margin-bottom: var(--ws-space-4);
   padding: 5px;
   border-radius: 14px;
@@ -3209,50 +3219,258 @@ html[data-theme='dark'] body {
     inset 0 1px 0 var(--ws-sheen),
     inset 0 0 0 1px var(--ws-edge);
 }
+.sk-tabs__tabs {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex: 1 1 0;
+  min-width: 0;
+}
 .sk-tab {
   flex: 1 1 0;
   min-width: 0;
   height: 34px;
   background: var(--ws-chip);
 }
+/* 右端状态胶囊：真实是 `.tabbar__extra`，会吃掉标签区宽度，不画标签就会均分满宽 */
+.sk-tabs__extra {
+  display: flex;
+  align-items: center;
+  gap: var(--ws-space-2);
+  flex: none;
+}
+.sk-stat {
+  width: 68px;
+  height: 26px;
+  border-radius: var(--ws-radius-sm);
+  background: var(--ws-chip);
+}
 
-.sk-section-title {
-  width: min(360px, 42%);
+/* Section 标题行：真实是 baseline 对齐的一行，左标题 + 说明、右操作区，高 28 */
+.sk-section {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ws-space-3);
+  height: 28px;
+}
+.sk-section__text {
+  display: flex;
+  align-items: center;
+  gap: var(--ws-space-2);
+  min-width: 0;
+}
+.sk-line--title {
+  /* 不许被压扁：窄屏预设卡里它曾被挤成一条细线 */
+  flex: 0 0 auto;
+  width: 64px;
   height: 16px;
 }
-.sk-section-title--short {
-  width: min(220px, 28%);
+.sk-line--desc {
+  /* 真实说明文字宽度随容器变，写死 324px 会在 1100 档把标题行撑破（实测溢出 75px） */
+  flex: 0 1 324px;
+  min-width: 0;
+  height: 12px;
+}
+.sk-line--label {
+  width: 70px;
+  height: 12px;
+}
+.sk-line--chip {
+  width: 89px;
+  height: 22px;
+  border-radius: var(--ws-radius-sm);
+}
+.sk-line--hint {
+  flex: 0 1 310px;
+  min-width: 0;
+  height: 12px;
+}
+.sk-line--value {
+  width: 96px;
+  height: 24px;
+}
+.sk-line--tag {
+  width: 76px;
+  height: 22px;
+  border-radius: var(--ws-radius-sm);
+}
+.sk-line--code {
+  width: 82%;
+  height: 18px;
+}
+.sk-line--meta {
+  width: 46%;
+  height: 12px;
+}
+.sk-line--query {
+  flex: 0 1 346px;
+  min-width: 0;
+  height: 12px;
+}
+.sk-line--time {
+  width: 109px;
+  height: 12px;
 }
 
-/* workspace：创建任务大卡 + 一行三张预设卡 */
+/* 分段控制器占位：真实 Segmented size=small 高 28 */
+.sk-segmented {
+  width: 214px;
+  height: 28px;
+  border-radius: var(--ws-radius-sm);
+  background: var(--ws-chip);
+  box-shadow: inset 0 1px 0 var(--ws-chip-sheen);
+}
+.sk-segmented--short {
+  width: 130px;
+}
+
+/* workspace：创建任务大卡 + 6 张预设卡 + 执行流程条 + 底部双卡 */
 .sk-compose {
   display: flex;
   flex-direction: column;
-  gap: var(--ws-space-3);
+  gap: var(--ws-space-4);
   padding: var(--ws-space-5);
   border-radius: var(--ws-radius-lg);
   background: var(--ws-surface-card);
   box-shadow: inset 0 1px 0 var(--ws-rim);
 }
 .sk-compose__input {
-  height: 7em;
+  height: 88px;
   border-radius: var(--ws-radius);
 }
+/* 选项行：真实高 46（28 的控件 + 上下内边距） */
 .sk-compose__row {
-  height: 28px;
-  width: 76%;
+  display: flex;
+  align-items: center;
+  gap: var(--ws-space-2);
+  height: 46px;
 }
-.sk-compose__row--short {
-  width: 52%;
+.sk-compose__actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ws-space-2);
+  height: 34px;
+}
+.sk-compose__actions .sk-line--hint {
+  margin-right: auto;
 }
 .sk-preset-grid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: var(--ws-gap);
 }
+/* 预设卡：真实 366×107 —— 标题 22 + 说明 20 + 操作 28，卡内边距 12 */
 .sk-preset {
-  height: 132px;
+  display: flex;
+  flex-direction: column;
+  gap: var(--ws-space-2);
+  height: 107px;
+  padding: var(--ws-space-3);
   border-radius: var(--ws-radius-lg);
+}
+.sk-preset__actions {
+  display: flex;
+  align-items: center;
+  gap: var(--ws-space-1);
+  margin-top: auto;
+}
+
+/* 执行流程条：真实 padding 16 + 一行 28 的步骤胶囊 = 60，加 1px 虚线边 */
+.sk-pipeline {
+  display: flex;
+  align-items: center;
+  gap: var(--ws-space-2);
+  height: 62px;
+  padding: 0 var(--ws-space-4);
+  border-radius: var(--ws-radius-lg);
+  box-shadow: inset 0 0 0 1px var(--ws-edge);
+}
+.sk-pipeline__step {
+  height: 28px;
+  flex: 0 0 auto;
+  width: 104px;
+  border-radius: var(--ws-radius-sm);
+  background: var(--ws-chip);
+  box-shadow: inset 0 1px 0 var(--ws-chip-sheen);
+}
+.sk-pipeline__step:first-child {
+  width: 91px;
+}
+
+/* 底部双卡：真实 557×181（卡头 38 + 卡身 99/142） */
+.sk-idle-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--ws-space-4);
+}
+.sk-stat-strip {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--ws-space-3);
+  height: 75px;
+}
+.sk-stat-strip__item {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: var(--ws-space-2);
+  height: 73px;
+}
+.sk-recent {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.sk-recent__row {
+  display: flex;
+  align-items: center;
+  gap: var(--ws-space-2);
+  height: 22px;
+}
+.sk-recent__row .sk-line--time {
+  margin-left: auto;
+}
+.sk-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--ws-chip);
+  flex: none;
+}
+
+/* presets：标签栏 + 一张卡片，网格在卡片内部（真实 352×166，3 列） */
+.sk-entity-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--ws-gap);
+}
+.sk-entity {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ws-space-2);
+  height: 166px;
+  padding: var(--ws-space-3);
+  border-radius: var(--ws-radius-lg);
+}
+.sk-entity__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 28px;
+}
+.sk-entity__icons {
+  display: flex;
+  align-items: center;
+  gap: var(--ws-space-1);
+}
+.sk-icon {
+  width: 28px;
+  height: 28px;
+  border-radius: var(--ws-radius-sm);
+  background: var(--ws-chip);
+  box-shadow: inset 0 1px 0 var(--ws-chip-sheen);
 }
 
 /* knowledge：左侧分类栏 + 右侧文档表格（实测列宽 248 / 866，间距 16） */
@@ -3311,10 +3529,6 @@ html[data-theme='dark'] body {
   border-radius: 4px;
   background: var(--ws-surface-card);
 }
-.page-skeleton--presets .sk-preset-grid {
-  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
-}
-
 /* skills：两列技能卡网格 */
 .sk-skill-grid {
   display: grid;
@@ -3333,8 +3547,12 @@ html[data-theme='dark'] body {
 
 @media (max-width: 900px) {
   .sk-preset-grid,
+  .sk-entity-grid,
   .sk-skill-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .sk-idle-grid {
+    grid-template-columns: 1fr;
   }
   .sk-kb-layout {
     grid-template-columns: 1fr;
@@ -3342,10 +3560,14 @@ html[data-theme='dark'] body {
   .sk-kb-side .sk-card {
     height: 120px;
   }
+  .sk-tabs__extra {
+    display: none;
+  }
 }
 
 @media (max-width: 600px) {
   .sk-preset-grid,
+  .sk-entity-grid,
   .sk-skill-grid {
     grid-template-columns: 1fr;
   }
