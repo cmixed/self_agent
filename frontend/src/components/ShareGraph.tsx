@@ -5,9 +5,10 @@ import { CAPABILITY } from '../theme/config'
 import type { DocumentCaps, GraphEdge, GraphNode, ShareGraphData } from '../types/api'
 
 /**
- * 共享关系图：人 / 组 / 知识库 三列布局。
+ * 共享关系图：知识库 / 分组 / 成员 三列布局。
  *
- * - 不引入力导向库：关系数量不大，固定三列反而更好读（谁 → 通过什么 → 访问哪个库）；
+ * - 不引入力导向库：关系数量不大，固定三列反而更好读（库 → 通过什么 → 给到谁）；
+ * - 列序是「库在最左」，因为管理员的问题是「这个库给了谁」，起点应当是库而不是人；
  * - 边的颜色表示授予的能力，虚线表示「待审批」；
  * - 关系多的时候只在悬停时看文字，避免标签互相压住。
  */
@@ -51,16 +52,24 @@ function capLabel(caps?: DocumentCaps | null): string {
 
 type Column = 'subject' | 'group' | 'kb'
 
-const COLUMN_LABELS: { key: Column; text: string }[] = [
-  { key: 'subject', text: '成员' },
-  { key: 'group', text: '分组' },
-  { key: 'kb', text: '知识库' },
-]
+/**
+ * 列序：知识库 → 分组 → 成员。
+ *
+ * 三列宽、列间距完全一致，所以「顺序」是唯一的横向自由度：改这里即可整体镜像，
+ * 位置、表头、连线都由它推导，不再各自写死坐标（旧实现把顺序散在 4 个地方，
+ * 想换方向要改 4 处，迟早漏一处）。
+ */
+const COLUMN_ORDER: Column[] = ['kb', 'group', 'subject']
 
-const COLUMN_X: Record<Column, number> = {
-  subject: PAD + NODE_W / 2,
-  group: PAD + NODE_W + COL_GAP + NODE_W / 2,
-  kb: PAD + (NODE_W + COL_GAP) * 2 + NODE_W / 2,
+const COLUMN_TEXT: Record<Column, string> = {
+  kb: '知识库',
+  group: '分组',
+  subject: '成员',
+}
+
+/** 第 index 列的左上角 x（表头中心 = 该值 + NODE_W / 2）。 */
+function columnLeft(index: number): number {
+  return PAD + index * (NODE_W + COL_GAP)
 }
 
 function columnOf(node: GraphNode): Column {
@@ -90,20 +99,16 @@ function layout(nodes: GraphNode[]): { placed: Map<string, Placed>; height: numb
     1,
   )
   const height = HEAD + PAD * 2 + tallest
-  const xs: Record<Column, number> = {
-    subject: PAD,
-    group: PAD + NODE_W + COL_GAP,
-    kb: PAD + (NODE_W + COL_GAP) * 2,
-  }
   const placed = new Map<string, Placed>()
-  for (const column of ['subject', 'group', 'kb'] as Column[]) {
+  for (const column of COLUMN_ORDER) {
     const list = groups[column]
     if (list.length === 0) continue
+    const x = columnLeft(COLUMN_ORDER.indexOf(column))
     const total = columnHeight(list)
     let cursor = HEAD + (height - HEAD - total) / 2
     for (const node of list) {
       const h = nodeHeight(node)
-      placed.set(node.id, { node, x: xs[column], y: cursor, h })
+      placed.set(node.id, { node, x, y: cursor, h })
       cursor += h + NODE_GAP
     }
   }
@@ -114,6 +119,8 @@ function usePaths(edges: GraphEdge[], placed: Map<string, Placed>) {
   return useMemo(() => {
     const items: {
       edge: GraphEdge
+      fromId: string
+      toId: string
       d: string
       color: string
       dashed: boolean
@@ -123,19 +130,32 @@ function usePaths(edges: GraphEdge[], placed: Map<string, Placed>) {
       labelY: number
     }[] = []
     for (const edge of edges) {
-      const from = placed.get(edge.source)
-      const to = placed.get(edge.target)
+      // 箭头统一指向「接收方」，让箭头顺着 库 → 组 → 人 的阅读方向落下：
+      // - 共享边（kind=share）：数据方向是「主体 → 库」，画成「库 → 主体」，读作「这个库给了谁」
+      // - 成员边（kind=member）：数据方向是「人 → 组」，本来就是往组里收，保持原样
+      const isMember = edge.kind === 'member'
+      const fromId = isMember ? edge.source : edge.target
+      const toId = isMember ? edge.target : edge.source
+      const from = placed.get(fromId)
+      const to = placed.get(toId)
       if (!from || !to) continue
-      const x1 = from.x + NODE_W
+      // 起止侧由「哪边在左」决定。列序改成库在最左后，成员边的 source（人）落到 target（组）
+      // 右边，若仍固定「source 右边缘 → target 左边缘」，曲线会从节点外侧兜回来穿过节点。
+      const forward = from.x < to.x
+      const x1 = forward ? from.x + NODE_W : from.x
       const y1 = from.y + from.h / 2
-      const x2 = to.x
+      const x2 = forward ? to.x : to.x + NODE_W
       const y2 = to.y + to.h / 2
-      const dx = Math.max(24, (x2 - x1) / 2)
+      const dx = Math.max(24, Math.abs(x2 - x1) / 2)
+      const c1 = forward ? x1 + dx : x1 - dx
+      const c2 = forward ? x2 - dx : x2 + dx
       const pending = edge.status === 'pending'
       const label = pending ? '待审批' : capLabel(edge.caps)
       items.push({
         edge,
-        d: `M ${x1} ${y1} C ${x1 + dx} ${y1}, ${x2 - dx} ${y2}, ${x2} ${y2}`,
+        fromId,
+        toId,
+        d: `M ${x1} ${y1} C ${c1} ${y1}, ${c2} ${y2}, ${x2} ${y2}`,
         color: pending ? CAP_COLORS.pending : CAP_COLORS[capKey(edge.caps)],
         dashed: pending,
         label,
@@ -386,23 +406,23 @@ export default function ShareGraph({
           ))}
         </defs>
 
-        {COLUMN_LABELS.map((column) => (
+        {COLUMN_ORDER.map((column, index) => (
           <text
-            key={column.key}
-            x={COLUMN_X[column.key]}
+            key={column}
+            x={columnLeft(index) + NODE_W / 2}
             y={15}
             textAnchor="middle"
             fontSize="11"
             fill="var(--ant-color-text-tertiary)"
           >
-            {column.text}
+            {COLUMN_TEXT[column]}
           </text>
         ))}
 
         {paths.map((item) => {
           const isMember = item.edge.kind === 'member'
-          const from = placed.get(item.edge.source)?.node
-          const to = placed.get(item.edge.target)?.node
+          const from = placed.get(item.fromId)?.node
+          const to = placed.get(item.toId)?.node
           const highlighted = related?.edges.has(item.edge.id) ?? false
           const dimmed = related !== null && !highlighted
           // 待审批边常驻加粗（C）；被聚焦时再粗一档
