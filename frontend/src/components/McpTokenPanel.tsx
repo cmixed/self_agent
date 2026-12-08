@@ -1,7 +1,6 @@
-import { useCallback, useEffect, useState } from 'react'
 import { PlusOutlined } from '@ant-design/icons'
 import {
-  Alert,
+  App,
   Button,
   Card,
   Checkbox,
@@ -12,14 +11,16 @@ import {
   Table,
   Tag,
   Typography,
-  message,
 } from 'antd'
+import { useCallback, useEffect, useState } from 'react'
 
 import { createMcpToken, listMcpTokens, revokeMcpToken } from '../services/auth'
 import type { McpToken } from '../services/auth'
+
+import ConfigSample from './ConfigSample'
 import EmptyState from './EmptyState'
 
-const { Paragraph, Text } = Typography
+const { Paragraph } = Typography
 
 const SCOPES = [
   { value: 'read', label: '只读（列成员 / 分组）' },
@@ -27,11 +28,28 @@ const SCOPES = [
   { value: 'member:write', label: '成员导入（建账号 / 批量入组）' },
 ]
 
+const CONFIG_JSON = [
+  '{',
+  '  "mcpServers": {',
+  '    "self-agent-team": {',
+  '      "command": "uv",',
+  '      "args": ["run", "python", "-m", "app.mcp.server"],',
+  '      "cwd": "/绝对路径/self_agent/backend",',
+  '      "env": { "MCP_TOKEN": "mcp-你的令牌" }',
+  '    }',
+  '  }',
+  '}',
+].join('\n')
+
 /**
  * MCP 令牌管理：签发专用令牌供外部 AI 客户端接入。
- * 与对外接口密钥分开——后者无 scope，前者默认只读、写权限需显式勾选。
+ *
+ * 与对外接口密钥的分工见 `docs/design.md`：密钥走 HTTP 提交任务并取回文档，
+ * 令牌走 MCP 协议改组织结构，所以这里多一层 scope（默认只读）。
+ * 视觉与交互与密钥面板保持一致：说明 → 配置示例 → 列表 → 签发。
  */
 export default function McpTokenPanel() {
+  const { message } = App.useApp()
   const [tokens, setTokens] = useState<McpToken[]>([])
   const [loading, setLoading] = useState(false)
   const [creating, setCreating] = useState(false)
@@ -92,20 +110,12 @@ export default function McpTokenPanel() {
       }
     >
       <Paragraph type="secondary" style={{ marginBottom: 12 }}>
-        供 Claude Desktop、Cursor 等外部 AI 客户端调用。令牌所属成员即身份，
-        可见范围按该成员结算；scope 只决定能调用哪类工具，默认只读。 明文只在签发时显示一次。
+        让 Claude Desktop、Cursor 等外部 AI 客户端管理团队。令牌身份等于签发成员， scope
+        只决定能调哪类工具，默认只读；明文只显示一次。
       </Paragraph>
-      <Alert
-        type="info"
-        showIcon
-        message="客户端配置"
-        description={
-          <span>
-            启动命令：<Text code>MCP_TOKEN=mcp-xxx uv run python -m app.mcp.server</Text>
-            ，配置到客户端的 MCP servers 中（stdio）。
-          </span>
-        }
-        style={{ marginBottom: 12 }}
+      <ConfigSample
+        hint="填进客户端的 MCP servers（stdio）。cwd 必须是 backend 目录，否则找不到 app 包。"
+        rows={[{ label: '客户端配置', value: CONFIG_JSON }]}
       />
       <Table<McpToken>
         rowKey="token_id"
@@ -148,6 +158,13 @@ export default function McpTokenPanel() {
             render: (value: string) => value.slice(0, 16).replace('T', ' '),
           },
           {
+            title: '最近调用',
+            dataIndex: 'last_used_at',
+            width: 170,
+            render: (value: string | null) =>
+              value ? value.slice(0, 16).replace('T', ' ') : '从未',
+          },
+          {
             title: '操作',
             key: 'actions',
             width: 90,
@@ -167,14 +184,14 @@ export default function McpTokenPanel() {
       />
 
       <Modal
-        title="签发 MCP 令牌"
+        title="签发令牌"
         open={creating}
         onCancel={() => setCreating(false)}
         onOk={() => void handleCreate()}
         confirmLoading={busy}
         okText="签发"
       >
-        <Paragraph type="secondary">令牌只显示一次，请立即复制到客户端配置。</Paragraph>
+        <Paragraph type="secondary">令牌只显示一次，签发后请立即复制到客户端配置。</Paragraph>
         <Input
           placeholder="名称（如 Claude Desktop）"
           value={label}
@@ -199,12 +216,14 @@ export default function McpTokenPanel() {
         onCancel={() => setPlainToken('')}
         footer={
           <Button type="primary" onClick={() => setPlainToken('')}>
-            已复制
+            我已保存
           </Button>
         }
       >
-        <Paragraph type="secondary">请立即复制并保存到客户端配置，关闭后不再显示。</Paragraph>
-        <Input.TextArea value={plainToken} readOnly autoSize={{ minRows: 2 }} />
+        <Paragraph type="warning">此行只显示一次，关闭后无法再次查看；请立即复制保存。</Paragraph>
+        <Paragraph code copyable={{ text: plainToken }}>
+          {plainToken}
+        </Paragraph>
       </Modal>
     </Card>
   )

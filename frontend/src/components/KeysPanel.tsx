@@ -6,6 +6,7 @@ import { createApiKey, revokeApiKey } from '../services/auth'
 import type { ApiKey } from '../services/auth'
 
 import EmptyState from './EmptyState'
+import ConfigSample from './ConfigSample'
 
 interface KeysPanelProps {
   keys: ApiKey[]
@@ -14,7 +15,7 @@ interface KeysPanelProps {
   onChange: () => void | Promise<void>
 }
 
-const { Paragraph, Text } = Typography
+const { Paragraph } = Typography
 
 /**
  * 对外接口密钥：其他系统用 X-API-Key 调 /api/v1/tasks。
@@ -57,16 +58,32 @@ export default function KeysPanel({ keys, loading, onChange }: KeysPanelProps) {
         title="对外接口密钥"
         extra={
           <Button icon={<PlusOutlined />} onClick={() => setCreating(true)}>
-            新建密钥
+            签发密钥
           </Button>
         }
       >
         <Paragraph type="secondary" style={{ marginBottom: 12 }}>
-          其他系统用 <Text code>X-API-Key</Text> 调用
-          <Text code> /api/v1/tasks </Text>
-          提交任务并取回 Markdown。密钥权限与签发成员一致，检索范围按该成员的能力集合判定；
-          明文只显示一次。
+          让业务系统把任务丢进来并取走 Markdown。密钥身份等于签发成员，检索范围按该成员
+          的能力集合判定；明文只显示一次。
         </Paragraph>
+        <ConfigSample
+          hint="密钥放在 X-API-Key 头里；提交后拿到 task_id，再轮询状态、取回正文。"
+          rows={[
+            {
+              label: '提交任务',
+              value: [
+                'curl -X POST http://127.0.0.1:8000/api/v1/tasks \\',
+                '  -H "X-API-Key: kb-你的密钥" \\',
+                '  -H "Content-Type: application/json" \\',
+                '  -d \'{"query": "根据知识库写一份 RAG 综述"}\'',
+              ].join('\n'),
+            },
+            {
+              label: '取回正文',
+              value: 'GET /api/v1/tasks/{task_id}/result',
+            },
+          ]}
+        />
         <Table<ApiKey>
           rowKey="key_id"
           size="small"
@@ -121,13 +138,14 @@ export default function KeysPanel({ keys, loading, onChange }: KeysPanelProps) {
       </Card>
 
       <Modal
-        title="新建密钥"
+        title="签发密钥"
         open={creating}
         onCancel={() => setCreating(false)}
         onOk={() => void handleCreate()}
-        okText="创建"
+        okText="签发"
         destroyOnHidden
       >
+        <Paragraph type="secondary">密钥只显示一次，签发后请立即复制到调用方配置。</Paragraph>
         <Input
           placeholder="用途备注，例如：Jenkins 夜间报告"
           value={newLabel}
@@ -136,7 +154,7 @@ export default function KeysPanel({ keys, loading, onChange }: KeysPanelProps) {
       </Modal>
 
       <Modal
-        title="密钥已创建"
+        title="密钥已签发"
         open={Boolean(plainKey)}
         onCancel={() => setPlainKey('')}
         footer={
