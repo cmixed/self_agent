@@ -83,6 +83,7 @@ import {
 } from '../services/api'
 import { listMembers } from '../services/auth'
 import type { Member } from '../services/auth'
+import { PAGE_MAX_WIDTHS } from '../theme/config'
 import type {
   CategoryInfo,
   DocumentInfo,
@@ -102,7 +103,7 @@ const PAGE_EYEBROW = '知识库'
 const PAGE_TITLE = '知识库与共享'
 const PAGE_DESCRIPTION =
   '每个知识库是一个独立的资料集合：上传、共享、检索范围都按库划分。共享以「库（或其中几个文件）× 一批人 × 一组能力」组合生效。'
-const PAGE_MAX_WIDTH = 1280
+const PAGE_MAX_WIDTH = PAGE_MAX_WIDTHS.knowledge
 
 const FILTER_ALL = 'all'
 const FILTER_NONE = 'none'

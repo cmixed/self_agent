@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react'
 
+import { LAYOUT, PAGE_MAX_WIDTHS } from '../theme/config'
 import type { PageKey } from '../state/nav'
 
 /**
@@ -17,6 +18,9 @@ import type { PageKey } from '../state/nav'
  * 于是骨架和真实内容两张皮，替换时整块往下跳。现在每个单元都对齐真实布局。
  *
  * 只画结构，样式全部走 --ws-* 角色；aria-hidden 不进入无障碍树。
+ *
+ * 横向也必须对齐：外层套 `.page-container` 并按 `PAGE_MAX_WIDTHS` 限宽居中，
+ * 与 `PageContainer` 完全一致——否则大屏下骨架贴左铺满、真内容居中，替换时向右跳。
  */
 export interface PageSkeletonProps {
   page?: PageKey
@@ -421,5 +425,12 @@ function ListFallback() {
 
 export default function PageSkeleton({ page }: PageSkeletonProps) {
   const Skeleton = page ? SKELETONS[page] : undefined
-  return Skeleton ? <Skeleton /> : <ListFallback />
+  const maxWidth = page ? PAGE_MAX_WIDTHS[page] : LAYOUT.pageMaxWidth
+  // 必须套上与 PageContainer 相同的容器：真实页面限宽居中，骨架若不限宽，
+  // 大屏下会贴左铺满，替换时整块向右跳。
+  return (
+    <div className="page-container" style={{ maxWidth }}>
+      {Skeleton ? <Skeleton /> : <ListFallback />}
+    </div>
+  )
 }

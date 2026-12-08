@@ -47,6 +47,7 @@ import {
 import { changePassword, getCachedUser } from '../services/auth'
 import { useTaskList } from '../state/taskRun'
 import { useShortcuts } from '../state/shortcuts'
+import { PAGE_MAX_WIDTHS } from '../theme/config'
 import type { ThemeMode } from '../theme/config'
 import type { BackupImportPreview, CategoryInfo, DocumentInfo, TaskDepth } from '../types/api'
 import { downloadBlob } from '../utils/download'
@@ -63,7 +64,7 @@ import type { TaskOptionsMemory } from '../utils/taskOptions'
 
 const { Text } = Typography
 
-const PAGE_MAX_WIDTH = 1080
+const PAGE_MAX_WIDTH = PAGE_MAX_WIDTHS.settings
 
 const DEPTH_LABELS: Record<TaskDepth, string> = {
   auto: '自动',

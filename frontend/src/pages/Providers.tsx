@@ -32,6 +32,7 @@ import EmptyState from '../components/EmptyState'
 import { usePageRefresh } from '../hooks/usePageRefresh'
 import ErrorNotice from '../components/ErrorNotice'
 import PageContainer from '../components/PageContainer'
+import { PAGE_MAX_WIDTHS } from '../theme/config'
 import {
   ApiError,
   createProvider,
@@ -47,7 +48,7 @@ import type { LlmProviderOption, ProviderInfo, SettingsResponse } from '../types
 
 const { Text } = Typography
 
-const PAGE_MAX_WIDTH = 1200
+const PAGE_MAX_WIDTH = PAGE_MAX_WIDTHS.providers
 
 /** 常见服务商的填写模板（一键填充，减少手填错误） */
 const PRESETS = [

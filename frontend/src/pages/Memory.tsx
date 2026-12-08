@@ -29,6 +29,7 @@ import ImportPreviewModal from '../components/ImportPreviewModal'
 import PageContainer from '../components/PageContainer'
 import PageTabs from '../components/PageTabs'
 import { useViewStack } from '../components/ViewStack'
+import { PAGE_MAX_WIDTHS } from '../theme/config'
 import {
   ApiError,
   addMemory,
@@ -50,7 +51,7 @@ const PAGE_EYEBROW = '长期记忆'
 const PAGE_TITLE = '管理跨任务保留的偏好与信息'
 const PAGE_DESCRIPTION =
   '偏好会在后续任务中按模式生效；事实与任务类型会作为相关任务的背景参考，不会被当作引用来源。长文任务完成后会自动学习，其他任务中明确说「记住…」「以后都…」也会触发。'
-const PAGE_MAX_WIDTH = 1200
+const PAGE_MAX_WIDTH = PAGE_MAX_WIDTHS.memory
 
 /** 常用偏好键（与后端 MemoryService 的提示保持一致） */
 const COMMON_KEYS = ['style', 'format', 'language', 'task_types']

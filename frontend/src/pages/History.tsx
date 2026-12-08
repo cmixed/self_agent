@@ -12,6 +12,7 @@ import StatusTag from '../components/StatusTag'
 import { useViewStack } from '../components/ViewStack'
 import { prefetchOverlay } from '../pages/preload'
 import { ApiError, listTasks } from '../services/api'
+import { PAGE_MAX_WIDTHS } from '../theme/config'
 import { useTaskList } from '../state/taskRun'
 import type { OutputMode, TaskSummary } from '../types/api'
 import { formatDateTime, formatDuration, taskDurationSeconds } from '../utils/format'
@@ -21,7 +22,7 @@ const { Text } = Typography
 const PAGE_EYEBROW = '任务历史'
 const PAGE_TITLE = '查看过去任务的执行状态与结果'
 const PAGE_DESCRIPTION = '支持按状态筛选；点击任务可查看正文、来源与校验结论。'
-const PAGE_MAX_WIDTH = 1200
+const PAGE_MAX_WIDTH = PAGE_MAX_WIDTHS.history
 
 export default function HistoryPage() {
   const { openTask } = useViewStack()

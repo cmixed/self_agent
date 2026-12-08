@@ -35,6 +35,7 @@ import ErrorNotice from '../components/ErrorNotice'
 import PageContainer from '../components/PageContainer'
 import PageTabs from '../components/PageTabs'
 import { useViewStack } from '../components/ViewStack'
+import { PAGE_MAX_WIDTHS } from '../theme/config'
 import { prefetchOverlay } from '../pages/preload'
 import {
   ApiError,
@@ -70,7 +71,7 @@ const PAGE_EYEBROW = '技能'
 const PAGE_TITLE = '让 Agent 在任务中调用你的技能'
 const PAGE_DESCRIPTION =
   '技能以标准 SKILL.md 目录保存：Planner 只看目录（L1），命中后读取正文（L2），需要时再按路径读取附件（L3）。'
-const PAGE_MAX_WIDTH = 1200
+const PAGE_MAX_WIDTH = PAGE_MAX_WIDTHS.skills
 
 type SkillFilter = 'all' | 'enabled' | 'disabled'
 

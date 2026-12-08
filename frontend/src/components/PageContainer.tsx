@@ -2,6 +2,7 @@ import type { ReactNode } from 'react'
 import { useLayoutEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
 
+import { LAYOUT } from '../theme/config'
 import { usePageActive } from './PageActivity'
 
 interface PageContainerProps {
@@ -29,7 +30,11 @@ interface PageContainerProps {
  * - 只有当前活跃页面才挂操作区：页面改为常驻后，隐藏页面不能继续往
  *   同一个 dock 槽位里塞按钮。
  */
-export default function PageContainer({ extra, maxWidth = 1200, children }: PageContainerProps) {
+export default function PageContainer({
+  extra,
+  maxWidth = LAYOUT.pageMaxWidth,
+  children,
+}: PageContainerProps) {
   const [slot, setSlot] = useState<HTMLElement | null>(null)
   const active = usePageActive()
 

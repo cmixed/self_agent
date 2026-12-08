@@ -1,6 +1,8 @@
 import { theme } from 'antd'
 import type { ThemeConfig } from 'antd'
 
+import type { PageKey } from '../state/nav'
+
 /** 用户的主题偏好：跟随系统 / 固定浅色 / 固定深色。 */
 export type ThemeMode = 'dark' | 'light' | 'system'
 /** 解析后的实际主题（跟随系统后只可能是浅色或深色）。 */
@@ -19,7 +21,32 @@ export const LAYOUT = {
   sidebarWidth: 236,
   sidebarCollapsedWidth: 64,
   drawerWidth: 248,
+  /** 页面内容限宽默认值（px）。 */
+  pageMaxWidth: 1200,
 } as const
+
+/**
+ * 各页内容限宽（px）——**真实页面与骨架屏共用这一份**。
+ *
+ * 此前每个页面各自声明 `PAGE_MAX_WIDTH`，而 `PageSkeleton` 完全不设限宽：
+ * 视口宽于限宽时，真实页面靠 `.page-container { margin: 0 auto }` 居中，骨架却贴左铺满，
+ * 替换瞬间整块内容向右跳。窄屏（≤1200）看不出问题，所以一直漏检。
+ *
+ * 页面可写 `const PAGE_MAX_WIDTH = PAGE_MAX_WIDTHS.xxx` 做本地别名，
+ * 但数值只能来自这里；新增页面必须在此登记。
+ */
+export const PAGE_MAX_WIDTHS: Record<PageKey, number> = {
+  workspace: LAYOUT.pageMaxWidth,
+  knowledge: 1280,
+  presets: LAYOUT.pageMaxWidth,
+  history: LAYOUT.pageMaxWidth,
+  skills: LAYOUT.pageMaxWidth,
+  memory: LAYOUT.pageMaxWidth,
+  team: LAYOUT.pageMaxWidth,
+  integrations: LAYOUT.pageMaxWidth,
+  providers: LAYOUT.pageMaxWidth,
+  settings: 1080,
+}
 
 /**
  * 唯一强调色（accent）：一套青绿，不再保留第二强调色。

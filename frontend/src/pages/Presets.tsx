@@ -46,6 +46,7 @@ import ImportPreviewModal from '../components/ImportPreviewModal'
 import PageContainer from '../components/PageContainer'
 import PageTabs from '../components/PageTabs'
 import ScopePicker from '../components/ScopePicker'
+import { PAGE_MAX_WIDTHS } from '../theme/config'
 import { setCachedPresets } from '../hooks/usePresets'
 import {
   ApiError,
@@ -79,7 +80,7 @@ const PAGE_EYEBROW = '预设任务'
 const PAGE_TITLE = '管理工作台的快捷任务'
 const PAGE_DESCRIPTION =
   '预设按「生成内容 / 直接输出知识库原文」分开管理，工作台只展示当前模式的预设。点击卡片只填入输入框，点卡片上的「直接运行」才立即执行。'
-const PAGE_MAX_WIDTH = 1200
+const PAGE_MAX_WIDTH = PAGE_MAX_WIDTHS.presets
 
 const EMPTY_SCOPE: TaskScope = { category_ids: [], document_ids: [] }
 
