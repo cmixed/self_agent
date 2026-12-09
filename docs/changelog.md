@@ -616,3 +616,35 @@ AI 助理默认选中，溢出 0；前端 155 passed，`npm run check` 通过。
 8 条共享边起点 x=252（库右边缘）、终点 x=362（分组左边缘），箭头朝右落在接收方；
 9 条成员边起点 x=712（成员左边缘）、终点 x=602（分组右边缘）；采样 8 条共享曲线各 19 点，
 **穿节点 0 处**。前端 166 passed，`npm run check` / `build` 通过。
+
+## 2026-12-09
+
+### 第三方库升级到最新版本
+
+**变更**：
+
+- 后端（`backend/uv.lock`）：FastAPI 0.166、LangGraph 1.3.0、LangChain Core 1.9.2、
+  Pydantic 2.14.4、pydantic-settings 2.16.4、torch 2.15.0、transformers 5.27.0、
+  sentence-transformers 6.3.0、pypdf 7.3.1、onnxruntime 1.32.0、httpx 0.29.0、
+  Starlette 1.10.0、pytest 9.2.0、pytest-asyncio 1.5.0、ruff 0.17.6。共更新 146 个包。
+- 前端（`frontend/package.json` / `package-lock.json`）：antd 6.7.3、React / React DOM
+  19.3.1、TypeScript 7.0.2、vite-plus 1.10.0（内置 Vite 8.4.2 / Vitest 5.1.2 /
+  Oxfmt 0.82 / Oxlint 1.97 / tsrs 7.1）、@vitejs/plugin-react 6.3.1、
+  @types/react 19.3.3。
+- `vite` 的 npm alias 与 `overrides` 同步到 `@voidzero-dev/vite-plus-core@8.4.2000`，
+  与 vite-plus 1.10.0 内部核心保持一致。
+
+**为什么**：把前后端运行时与工具链拉到当前最新版本，避免继续累积跨大版本的升级
+成本；本次升级未改动任何业务代码。
+
+**兼容性**：TypeScript 7（原生编译器）、Vite 8 / Rolldown、pypdf 7、torch 2.15
+均未触发源码修改；路由仍按页面懒加载，共享依赖合并进主 chunk（约 300 KB gzip）。
+
+**验证**：
+
+```text
+cd backend  && uv run ruff format --check . && uv run ruff check . && uv run pyright && uv run pytest -q
+cd frontend && npm run check && npm test && npm run build
+```
+
+后端 705 passed，前端 166 passed；两套门禁全通过。
