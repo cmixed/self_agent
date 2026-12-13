@@ -25,6 +25,7 @@ node_modules/
 # --- Data / runtime artifacts ---
 data/documents/
 data/chroma/
+data/avatars/
 data/sqlite/
 data/skills/
 data/settings.json
