@@ -799,6 +799,10 @@ SQLite 用于：
 4. 必要的长期记忆。
 5. LangGraph 本地 Checkpoint（如果采用 SQLite checkpointer）。
 
+`users.avatar` 只存头像**文件名**（文件在 `data/avatars/`），不存二进制、
+也不存布尔值：换头像换名，前端缓存自然失效。成员身份的唯一基准是 `user_id`，
+改昵称 / 改用户名都不动主键，任务、共享、分组记录因此不会断。
+
 不要把所有东西都塞进一个表。
 
 推荐概念：
@@ -1287,6 +1291,11 @@ POST /api/backup/import
 
 GET  /api/settings
 PUT  /api/settings/llm-provider
+
+PATCH /api/profile              # 自己改昵称 / 用户名（改登录名需当前密码）
+POST  /api/profile/avatar       # 上传头像（PNG / JPEG，≤2MB，按魔数校验）
+DELETE /api/profile/avatar      # 移除头像
+GET   /api/profile/avatar/{user_id}  # 读取成员头像（需登录）
 
 GET  /api/providers
 POST /api/providers

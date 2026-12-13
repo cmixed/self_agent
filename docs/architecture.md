@@ -397,6 +397,7 @@ Dock        当前页操作 + 页内搜索按钮 + 全局动作（返回 / 帮�
 | SQLite | 任务 / `task_runs` 尝试记录 / 长期记忆 / 类别映射 / checkpoint / 知识库与共享（`knowledge_bases`、`team_groups`、`team_group_members`、`kb_shares`） | 技能内容、原始文档 |
 | `data/skills/` | `SKILL.md` + 附件 + sidecar state | 运行期状态 |
 | `data/documents/` | 上传的原文件 | 向量 |
+| `data/avatars/` | 成员头像原图（库里只存文件名） | 二进制内容、版本号 |
 
 SQLite 连接统一启用 WAL / `synchronous=NORMAL` / `busy_timeout`；任务尝试按
 `task_runs(task_id, attempt_no DESC)` 建复合索引，列表与详情都取最新一次尝试。

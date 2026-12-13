@@ -676,3 +676,24 @@ cd frontend && npm run check && npm test && npm run build
 失败：探测未监听端口时返回「超时」而非「无法连接」，`git stash` 后同样失败）；
 ruff / pyright 全绿；前端 167 passed，`npm run check` / `build` 通过。
 
+## 账号资料可维护：改昵称 / 改登录名 / 上传头像
+
+**变更**：新增 `/api/profile`（`PATCH` 改资料、`POST/DELETE avatar`、`GET avatar/{user_id}`）
+与 `services/avatar_service.py`；`users` 表新增 `avatar` 列（存文件名，旧库由迁移补列）；
+`MemberOut` 增加 `avatar`；设置页「账号与安全」拆成「个人资料」（可编辑）与
+「账号信息」（只读，含可复制的 uid）；侧栏与成员表改展示头像。
+
+**原因**：原来用户名标注「创建后不可修改」、昵称只读、头像只有首字母——账号信息
+只能靠管理员改库。识别基准本来就是 `user_id`（任务 / 共享 / 分组 / 凭证全存 uid），
+所以放开改名是安全的，缺的只是入口。
+
+**规则**：改昵称 / 头像不校验口令；改登录名必须带当前密码（入口凭证不能被静默改掉）；
+头像只收 PNG / JPEG（按魔数判，不看扩展名），≤2MB，存文件、库里只留文件名。
+
+**验证**：新增 `tests/test_profile_api.py`（10 例：改昵称免密、改登录名要密码、
+重名 409、PNG/JPEG 通过、伪装 png 的文本 415、超 2MB 413、换头像删旧文件、
+删头像后读取 404、未登录 401）；`conftest` 增加 `AVATARS_DIR` 隔离，避免测试写进
+`data/avatars/`。后端 725 passed（`test_provider_probe` 那 1 例环境性失败仍在）；
+ruff / pyright 全绿；前端 167 passed，`check` / `build` 通过。真实浏览器验证：
+上传 1×1 PNG 后侧栏与资料卡都渲染出 blob 图，随后已删除，未在演示数据里留痕。
+
