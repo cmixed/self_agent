@@ -44,7 +44,7 @@ from app.models.state import (
     UserMemory,
     initial_state,
 )
-from app.models.task_profile import resolve_profile
+from app.models.task_profile import TaskProfile, resolve_profile
 from app.rag.tools import RagTool, dedupe_documents
 from app.services.verbatim_service import (
     VerbatimDocumentNotFoundError,
@@ -262,6 +262,18 @@ class TaskService:
             retrieval_mode=retrieval_mode or "all",
         )
 
+    @staticmethod
+    def _profile_dict(profile: TaskProfile, extra: dict[str, object] | None) -> dict[str, object]:
+        """画像字典 + 调用方补充的字段（「自动」判定结果走这里）。
+
+        profile 是写进 ``result_json`` 的自由字典，补几个键不需要动 AgentState；
+        前端据此解释「为什么选了这条路径」。
+        """
+        data: dict[str, object] = dict(profile.to_dict())
+        if extra:
+            data.update(extra)
+        return data
+
     async def run(
         self,
         query: str,
@@ -274,6 +286,7 @@ class TaskService:
         retrieval_mode: RetrievalMode | None = None,
         depth: str | None = None,
         use_skills: bool | None = None,
+        profile_extra: dict[str, object] | None = None,
     ) -> AgentState:
         """同步执行入口：登记运行中的任务，使 /cancel 能精确取消。"""
         run_id = task_id or str(uuid4())
@@ -289,6 +302,7 @@ class TaskService:
                 retrieval_mode=retrieval_mode,
                 depth=depth,
                 use_skills=use_skills,
+                profile_extra=profile_extra,
             )
         except asyncio.CancelledError:
             await self._mark_cancelled(run_id)
@@ -308,6 +322,7 @@ class TaskService:
         retrieval_mode: RetrievalMode | None = None,
         depth: str | None = None,
         use_skills: bool | None = None,
+        profile_extra: dict[str, object] | None = None,
     ) -> AgentState:
         run_id = task_id or str(uuid4())
         profile = self._profile_for(
@@ -320,7 +335,7 @@ class TaskService:
             user_memories=user_memories,
             retrieval_scope=retrieval_scope,
             retrieval_mode=retrieval_mode,
-            task_profile=profile.to_dict(),
+            task_profile=self._profile_dict(profile, profile_extra),
         )
 
         logger.info(
@@ -365,23 +380,27 @@ class TaskService:
         *,
         retrieval_scope: RetrievalScope | None,
         retrieval_mode: RetrievalMode | None,
+        profile_extra: dict[str, object] | None = None,
     ) -> AgentState:
+        profile: dict[str, object] = {
+            "mode": "verbatim",
+            "output_mode": "verbatim",
+            "needs_retrieval": True,
+            "target_chars": 0,
+            "max_sections": 1,
+            "validation": "none",
+            "apply_preferences": "none",
+            "allow_skills": False,
+            "reason": "直接输出知识库原文",
+        }
+        if profile_extra:
+            profile.update(profile_extra)
         state = initial_state(
             query,
             task_id=run_id,
             retrieval_scope=retrieval_scope,
             retrieval_mode=retrieval_mode,
-            task_profile={
-                "mode": "verbatim",
-                "output_mode": "verbatim",
-                "needs_retrieval": True,
-                "target_chars": 0,
-                "max_sections": 1,
-                "validation": "none",
-                "apply_preferences": "none",
-                "allow_skills": False,
-                "reason": "直接输出知识库原文",
-            },
+            task_profile=profile,
         )
         return state
 
@@ -414,6 +433,7 @@ class TaskService:
         user_id: str | None = None,
         retrieval_scope: RetrievalScope | None = None,
         retrieval_mode: RetrievalMode | None = None,
+        profile_extra: dict[str, object] | None = None,
     ) -> AgentState:
         """同步执行「直接输出原文」：不进入 Graph，不写 checkpoint。"""
         run_id = task_id or str(uuid4())
@@ -424,6 +444,7 @@ class TaskService:
                 query,
                 retrieval_scope=retrieval_scope,
                 retrieval_mode=retrieval_mode,
+                profile_extra=profile_extra,
             )
             await self._start_run(run_id, query, user_id, output_mode="verbatim")
             self._last_usage = None
@@ -470,6 +491,7 @@ class TaskService:
         user_id: str | None = None,
         retrieval_scope: RetrievalScope | None = None,
         retrieval_mode: RetrievalMode | None = None,
+        profile_extra: dict[str, object] | None = None,
     ) -> AsyncIterator[dict[str, Any]]:
         """SSE 版直接原文输出：只推送查找 / 读取两步，不展示写作流水线。"""
         run_id = task_id or str(uuid4())
@@ -482,6 +504,7 @@ class TaskService:
                 user_id=user_id,
                 retrieval_scope=retrieval_scope,
                 retrieval_mode=retrieval_mode,
+                profile_extra=profile_extra,
             ):
                 yield event
         except asyncio.CancelledError:
@@ -499,12 +522,14 @@ class TaskService:
         user_id: str | None,
         retrieval_scope: RetrievalScope | None,
         retrieval_mode: RetrievalMode | None,
+        profile_extra: dict[str, object] | None = None,
     ) -> AsyncIterator[dict[str, Any]]:
         state = self._verbatim_state(
             run_id,
             query,
             retrieval_scope=retrieval_scope,
             retrieval_mode=retrieval_mode,
+            profile_extra=profile_extra,
         )
         await self._start_run(run_id, query, user_id, output_mode="verbatim")
         yield _event(
@@ -690,6 +715,7 @@ class TaskService:
         retrieval_mode: RetrievalMode | None = None,
         depth: str | None = None,
         use_skills: bool | None = None,
+        profile_extra: dict[str, object] | None = None,
     ) -> AsyncIterator[dict[str, Any]]:
         """SSE 入口：登记运行中的任务；被取消时标记为 cancelled 再向上抛出。"""
         run_id = task_id or str(uuid4())
@@ -705,6 +731,7 @@ class TaskService:
                 retrieval_mode=retrieval_mode,
                 depth=depth,
                 use_skills=use_skills,
+                profile_extra=profile_extra,
             ):
                 yield event
         except asyncio.CancelledError:
@@ -725,6 +752,7 @@ class TaskService:
         retrieval_mode: RetrievalMode | None = None,
         depth: str | None = None,
         use_skills: bool | None = None,
+        profile_extra: dict[str, object] | None = None,
     ) -> AsyncIterator[dict[str, Any]]:
         """按 §19 协议逐条产出进度事件。
 
@@ -742,7 +770,7 @@ class TaskService:
             user_memories=user_memories,
             retrieval_scope=retrieval_scope,
             retrieval_mode=retrieval_mode,
-            task_profile=profile.to_dict(),
+            task_profile=self._profile_dict(profile, profile_extra),
         )
 
         await self._start_run(run_id, query, user_id)
@@ -752,8 +780,9 @@ class TaskService:
             status="running",
             message=f"任务已创建（{'长文' if profile.mode == 'longform' else '轻量回答'}模式）",
             mode=profile.mode,
-            profile=profile.to_dict(),
+            profile=self._profile_dict(profile, profile_extra),
             retrieval_mode=retrieval_mode or "all",
+            output_mode=str((profile_extra or {}).get("output_mode") or "generate"),
         )
 
         async for event in self._run_graph(run_id, state):

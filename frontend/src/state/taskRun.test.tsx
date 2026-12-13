@@ -157,7 +157,8 @@ describe('TaskRunProvider 初始状态', () => {
     expect(result.current.query).toBe('')
     expect(result.current.depth).toBe('auto')
     expect(result.current.useSkills).toBe(false)
-    expect(result.current.outputMode).toBe('generate')
+    // 默认档位是「自动」：由后端判成生成还是原文
+    expect(result.current.outputMode).toBe('auto')
     expect(result.current.verbatimDocumentId).toBeNull()
     expect(result.current.activeTab).toBe('content')
     expect(result.current.log).toEqual([])
@@ -292,6 +293,66 @@ describe('TaskRunProvider 事件归并', () => {
     expect(result.current.outline).toEqual([])
     expect(result.current.chapterList).toEqual([])
     expect(result.current.log.map((entry) => entry.label)).toContain('原文')
+  })
+
+  it('自动档跑成原文：表单仍是「自动」，实际路径由 mode 回显', async () => {
+    mocks.streamTask.mockImplementation(
+      async (_query: string, onEvent: (event: TaskEvent) => void) => {
+        onEvent(ev('task_started', { mode: 'verbatim', output_mode: 'verbatim' }))
+        onEvent(
+          ev('task_completed', {
+            result: {
+              task_id: 'run-auto',
+              status: 'completed',
+              mode: 'verbatim',
+              output_mode: 'verbatim',
+              profile: {
+                mode: 'verbatim',
+                needs_retrieval: true,
+                target_chars: 0,
+                max_sections: 1,
+                validation: 'none',
+                apply_preferences: 'none',
+                allow_skills: false,
+                reason: '直接输出知识库原文',
+                output_mode_requested: 'auto',
+              },
+              verbatim: {
+                document_id: 'doc-2',
+                filename: 'b.md',
+                title: '第二篇',
+                chars: 12,
+                selection: 'filename',
+                reason: '用户点名文档',
+              },
+              plan: null,
+              outline: [],
+              step_results: [],
+              sources: [],
+              validation: null,
+              retry_count: 0,
+              failed_chapters: [],
+              final_answer: 'B 原文',
+              usage: null,
+            },
+          }),
+        )
+      },
+    )
+
+    const { result } = renderHook(() => useTaskRun(), { wrapper })
+    act(() => {
+      result.current.setQuery('把 b.md 原样给我')
+    })
+    await act(async () => {
+      await result.current.run()
+    })
+
+    // 提交的是「自动」，表单不该被这一轮结果改成固定档，否则下次运行就不再自动
+    expect(result.current.outputMode).toBe('auto')
+    expect(result.current.mode).toBe('verbatim')
+    expect(result.current.profile?.output_mode_requested).toBe('auto')
+    expect(result.current.verbatim?.filename).toBe('b.md')
   })
 
   it('task_completed 之后的 memory_updated 回显长期记忆', async () => {

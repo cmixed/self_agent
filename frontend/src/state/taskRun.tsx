@@ -19,7 +19,7 @@ import {
 } from '../services/api'
 import type {
   MemoryUpdates,
-  OutputMode,
+  OutputModeRequest,
   Plan,
   RetrievalMode,
   Source,
@@ -175,9 +175,9 @@ export interface TaskFormValue {
   setDepth: (depth: TaskDepth) => void
   useSkills: boolean
   setUseSkills: (value: boolean) => void
-  /** 输出方式：正常生成 / 直接输出知识库原文（本次任务参数） */
-  outputMode: OutputMode
-  setOutputMode: (mode: OutputMode) => void
+  /** 输出方式：自动判定 / 生成内容 / 输出知识库原文（本次任务参数） */
+  outputMode: OutputModeRequest
+  setOutputMode: (mode: OutputModeRequest) => void
   /** 直接输出原文时指定的文档；null 表示自动选择 */
   verbatimDocumentId: string | null
   setVerbatimDocumentId: (documentId: string | null) => void
@@ -238,7 +238,7 @@ export interface TaskActionsValue {
     overrideQuery?: string,
     scope?: TaskScope | null,
     retrievalMode?: RetrievalMode,
-    outputMode?: OutputMode,
+    outputMode?: OutputModeRequest,
     verbatimDocumentId?: string | null,
   ) => Promise<void>
   /** 从断点继续（同一任务） */
@@ -310,7 +310,9 @@ export function TaskRunProvider({ children }: { children: ReactNode }) {
   const [profile, setProfile] = useState<TaskProfile | null>(null)
   const [depth, setDepth] = useState<TaskDepth>('auto')
   const [useSkills, setUseSkills] = useState(false)
-  const [outputMode, setOutputMode] = useState<OutputMode>('generate')
+  // 默认「自动」：任务描述本身就说明了要不要原文，交给模型判一次，
+  // 免去「先想清楚这是不是原文需求」的这一步。
+  const [outputMode, setOutputMode] = useState<OutputModeRequest>('auto')
   const [verbatimDocumentId, setVerbatimDocumentId] = useState<string | null>(null)
   const [verbatim, setVerbatim] = useState<VerbatimInfo | null>(null)
   const [memoryUpdates, setMemoryUpdates] = useState<MemoryUpdates | null>(null)
@@ -550,7 +552,8 @@ export function TaskRunProvider({ children }: { children: ReactNode }) {
       if (event.event === 'task_started') {
         if (event.mode) setMode(event.mode)
         if (event.profile) setProfile(event.profile)
-        if (event.output_mode) setOutputMode(event.output_mode)
+        // 不改写表单档位：选的是「自动」就保持「自动」，这一轮实际走了哪条路
+        // 由 mode / profile / verbatim 回显（否则下一次运行会悄悄退化成固定档）
         if (event.retrieval_mode === 'none') setScopeLabel('不使用知识库')
         pushLog('开始', event.message, 'info')
         // 新任务立刻进入顶栏胶囊（不必等下一轮轮询）
@@ -681,7 +684,6 @@ export function TaskRunProvider({ children }: { children: ReactNode }) {
         })
         if (event.result?.mode) setMode(event.result.mode)
         if (event.result?.profile) setProfile(event.result.profile)
-        if (event.result?.output_mode) setOutputMode(event.result.output_mode)
         setVerbatim(event.result?.verbatim ?? null)
         setMemoryUpdates(event.result?.memory_updates ?? null)
         setWritingBudget(event.result?.writing_budget ?? null)
@@ -1005,7 +1007,7 @@ export function TaskRunProvider({ children }: { children: ReactNode }) {
       overrideQuery?: string,
       scope?: TaskScope | null,
       retrievalMode: RetrievalMode = 'all',
-      modeOverride?: OutputMode,
+      modeOverride?: OutputModeRequest,
       verbatimOverride?: string | null,
     ) => {
       const trimmed = (overrideQuery ?? query).trim()

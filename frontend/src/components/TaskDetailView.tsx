@@ -301,12 +301,31 @@ export default function TaskDetailView({ taskId }: { taskId: string }) {
                     ? `${detail.scope.label}（${detail.scope.document_count} 篇）`
                     : '全部知识库'}
               </Descriptions.Item>
-              {detail.output_mode === 'verbatim' ? (
-                <Descriptions.Item label="输出方式">
-                  知识库原文
-                  {detail.verbatim?.filename ? ` · ${detail.verbatim.filename}` : ''}
-                </Descriptions.Item>
-              ) : null}
+              <Descriptions.Item label="输出方式">
+                <Space size={6} wrap>
+                  {detail.output_mode === 'verbatim' ? (
+                    <Tag color="cyan">知识库原文</Tag>
+                  ) : (
+                    <Tag>生成内容</Tag>
+                  )}
+                  {/* 「自动」是提交时的一档，落库的是判定结果；这里把判定过程也标出来，
+                      否则用户看到「知识库原文」会以为是自己选的 */}
+                  {detail.profile?.output_mode_requested === 'auto' ? (
+                    <Tooltip
+                      title={
+                        detail.profile.output_mode_reason
+                          ? `判定依据：${detail.profile.output_mode_reason}`
+                          : '按任务描述自动判定'
+                      }
+                    >
+                      <Tag color="geekblue">自动判定</Tag>
+                    </Tooltip>
+                  ) : null}
+                  {detail.output_mode === 'verbatim' && detail.verbatim?.filename
+                    ? detail.verbatim.filename
+                    : null}
+                </Space>
+              </Descriptions.Item>
               <Descriptions.Item label="重新规划次数">{detail.retry_count}</Descriptions.Item>
               <Descriptions.Item label="未通过校验章节">
                 {detail.failed_chapters.length > 0 ? detail.failed_chapters.join(', ') : '无'}

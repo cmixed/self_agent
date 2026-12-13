@@ -329,6 +329,12 @@ export type TaskDepth = 'auto' | 'brief' | 'longform'
 /** 输出方式：正常生成内容 / 直接输出知识库原文。 */
 export type OutputMode = 'generate' | 'verbatim'
 
+/**
+ * 请求档位多一档「自动」：建任务前由模型判定该生成还是该输出原文，
+ * 判定结果才会落库——所以记录里只会有上面两种具体值。
+ */
+export type OutputModeRequest = 'auto' | OutputMode
+
 /** 直接输出原文时选中的文档（正文在 final_answer，不含在这里）。 */
 export interface VerbatimInfo {
   document_id: string
@@ -362,6 +368,11 @@ export interface TaskProfile {
   thinking?: boolean | null
   estimated_calls?: number | null
   reason: string
+  /** 提交时选了「自动」才有值：回显判定结论与理由 */
+  output_mode_requested?: string
+  output_mode_reason?: string
+  /** llm = 模型判定；guard = 前置守卫改判；fallback = 判定失败回退 */
+  output_mode_source?: string
 }
 
 /** 资料量自适应写作预算。 */

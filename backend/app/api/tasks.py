@@ -10,7 +10,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import json
-from collections.abc import AsyncIterator, Awaitable, Callable
+from collections.abc import AsyncIterator, Awaitable, Callable, Collection
 from typing import Any
 from uuid import uuid4
 
@@ -23,6 +23,7 @@ from app.api.deps import (
     get_current_user,
     get_document_service,
     get_memory_service,
+    get_output_mode_resolver,
     get_task_registry,
     get_task_repository,
     get_task_service,
@@ -51,6 +52,7 @@ from app.models.state import RetrievalMode, RetrievalScope
 from app.services.category_service import CategoryService
 from app.services.document_service import DocumentService
 from app.services.memory_service import MemoryService
+from app.services.output_mode_service import OutputModeResolver
 from app.services.task_service import TaskService, task_result
 from app.services.verbatim_service import (
     VerbatimDocumentNotFoundError,
@@ -140,6 +142,53 @@ async def _resolve_retrieval(
 
 
 logger = get_logger(__name__)
+
+
+async def _resolve_output_mode(
+    payload: TaskRequest,
+    resolver: OutputModeResolver,
+    *,
+    retrieval_mode: RetrievalMode,
+    retrieval_scope: RetrievalScope | None,
+    visible_ids: Collection[str],
+) -> tuple[OutputMode, dict[str, object]]:
+    """把请求里的输出方式解析成可执行的具体模式。
+
+    - 非 ``auto``：原样返回，不带补充字段；
+    - ``auto``：交给模型判一次，并把「请求是自动 + 判定理由 + 判定来源」写进 profile，
+      前端据此解释这次为什么走了另一条路径。
+
+    「有没有文档可输出」在判定前先看一眼：范围里一篇都没有时原文输出必然失败，
+    没必要让模型判成 verbatim 再让任务死在 409 上。
+    """
+    if payload.output_mode != "auto":
+        return payload.output_mode, {}
+
+    scope_ids = list((retrieval_scope or {}).get("document_ids") or [])
+    has_documents = bool(scope_ids) if retrieval_scope is not None else bool(visible_ids)
+    decision = await resolver.decide(
+        payload.query,
+        retrieval_mode=retrieval_mode,
+        has_documents=has_documents,
+    )
+    logger.info(
+        "输出方式自动判定",
+        extra={
+            "event": "output_mode_decided",
+            "status": "ok",
+            "mode": decision.mode,
+            "source": decision.source,
+        },
+    )
+    return (
+        decision.mode,
+        {
+            "output_mode": decision.mode,
+            "output_mode_requested": "auto",
+            "output_mode_reason": decision.reason,
+            "output_mode_source": decision.source,
+        },
+    )
 
 
 def _guard_verbatim(
@@ -263,6 +312,7 @@ async def create_task(
     categories: CategoryService = Depends(get_category_service),
     memory_service: MemoryService = Depends(get_memory_service),
     repository: TaskRepository = Depends(get_task_repository),
+    resolver: OutputModeResolver = Depends(get_output_mode_resolver),
     user_id: str = Depends(get_user_id),
     user: UserRecord = Depends(get_current_user),
     documents: DocumentService = Depends(get_document_service),
@@ -277,8 +327,17 @@ async def create_task(
     task_id = str(uuid4())
     request.state.task_id = task_id
 
+    # 「自动」先判定再分派：两条路径在建任务前就分岔，没有中途切换的可能。
+    output_mode, profile_extra = await _resolve_output_mode(
+        payload,
+        resolver,
+        retrieval_mode=retrieval_mode,
+        retrieval_scope=retrieval_scope,
+        visible_ids=visible_ids,
+    )
+
     # 直接输出原文是确定性能力，不进入 Agent Graph，也不提取长期记忆。
-    if payload.output_mode == "verbatim":
+    if output_mode == "verbatim":
         _guard_verbatim(
             retrieval_mode=retrieval_mode,
             retrieval_scope=retrieval_scope,
@@ -292,6 +351,7 @@ async def create_task(
                 user_id=user_id,
                 retrieval_scope=retrieval_scope,
                 retrieval_mode=retrieval_mode,
+                profile_extra=profile_extra,
             )
         except VerbatimError as exc:
             raise _verbatim_http_error(exc) from exc
@@ -313,6 +373,7 @@ async def create_task(
         retrieval_mode=retrieval_mode,
         depth=payload.depth,
         use_skills=payload.use_skills,
+        profile_extra=profile_extra,
     )
     result = task_result(state, max_retries=service.max_retries, usage=service.last_usage)
     memory_updates = await _maybe_extract_memories(
@@ -595,6 +656,7 @@ async def stream_task(
     memory_service: MemoryService = Depends(get_memory_service),
     repository: TaskRepository = Depends(get_task_repository),
     registry: TaskRegistry = Depends(get_task_registry),
+    resolver: OutputModeResolver = Depends(get_output_mode_resolver),
     user_id: str = Depends(get_user_id),
     user: UserRecord = Depends(get_current_user),
     documents: DocumentService = Depends(get_document_service),
@@ -612,8 +674,16 @@ async def stream_task(
         payload.scope, categories, payload.retrieval_mode, visible_ids=visible_ids
     )
 
+    output_mode, profile_extra = await _resolve_output_mode(
+        payload,
+        resolver,
+        retrieval_mode=retrieval_mode,
+        retrieval_scope=retrieval_scope,
+        visible_ids=visible_ids,
+    )
+
     # 直接输出原文：只推送「查找文档 → 读取原文」，不进入 Agent Graph。
-    if payload.output_mode == "verbatim":
+    if output_mode == "verbatim":
         _guard_verbatim(
             retrieval_mode=retrieval_mode,
             retrieval_scope=retrieval_scope,
@@ -631,6 +701,7 @@ async def stream_task(
                     user_id=user_id,
                     retrieval_scope=retrieval_scope,
                     retrieval_mode=retrieval_mode,
+                    profile_extra=profile_extra,
                 ),
                 repository,
             )
@@ -656,6 +727,7 @@ async def stream_task(
                 retrieval_mode=retrieval_mode,
                 depth=payload.depth,
                 use_skills=payload.use_skills,
+                profile_extra=profile_extra,
             ),
             repository,
             on_complete=lambda result: _maybe_extract_memories(

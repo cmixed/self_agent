@@ -26,6 +26,7 @@ import type {
   PresetListResponse,
   ModelListResponse,
   OutputMode,
+  OutputModeRequest,
   PermissionMatrix,
   ProviderInfo,
   ProviderListResponse,
@@ -207,7 +208,7 @@ export async function streamTask(
   depth: TaskDepth = 'auto',
   useSkills = false,
   retrievalMode: RetrievalMode = 'all',
-  outputMode: OutputMode = 'generate',
+  outputMode: OutputModeRequest = 'auto',
   verbatimDocumentId?: string | null,
 ): Promise<void> {
   const hasScope =

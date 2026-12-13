@@ -70,7 +70,7 @@ import {
 import type {
   CategoryInfo,
   DocumentInfo,
-  OutputMode,
+  OutputModeRequest,
   PresetInfo,
   RetrievalMode,
   TaskDepth,
@@ -260,13 +260,17 @@ export default function TaskPage() {
     }
   })
   // 「上次任务」固定占预设区第一个槽位，因此可见预设少一条
-  // 接口已按 output_mode 过滤；这里再按同一字段兜底，避免模式切换瞬间出现另一模式的旧数据
+  // 接口已按 output_mode 过滤；这里再按同一字段兜底，避免模式切换瞬间出现另一模式的旧数据。
+  // 「自动」不锁输出方式，两种结果都可能出现，所以不筛。
   const modeRecentTasks = useMemo(
     () =>
-      recentTasks.filter(
-        (task) =>
-          (task.output_mode ?? (task.mode === 'verbatim' ? 'verbatim' : 'generate')) === outputMode,
-      ),
+      outputMode === 'auto'
+        ? recentTasks
+        : recentTasks.filter(
+            (task) =>
+              (task.output_mode ?? (task.mode === 'verbatim' ? 'verbatim' : 'generate')) ===
+              outputMode,
+          ),
     [outputMode, recentTasks],
   )
   const lastTask = useMemo(() => pickLastTask(modeRecentTasks), [modeRecentTasks])
@@ -338,7 +342,7 @@ export default function TaskPage() {
   useEffect(() => {
     if (hasStarted || !pageActive) return
     let cancelled = false
-    listTasks(8, undefined, outputMode)
+    listTasks(8, undefined, outputMode === 'auto' ? undefined : outputMode)
       .then((tasks) => {
         // 保留 8 条：最近任务只展示 4 条，但「上次任务」需要跳过运行中的任务
         if (!cancelled) setRecentTasks(tasks.tasks)
@@ -413,7 +417,7 @@ export default function TaskPage() {
     )
   }, [documents, retrievalMode, scope])
 
-  const handleOutputModeChange = (value: OutputMode) => {
+  const handleOutputModeChange = (value: OutputModeRequest) => {
     setOutputMode(value)
     if (value === 'verbatim' && retrievalMode === 'none') {
       setRetrievalMode('all')
@@ -600,6 +604,8 @@ export default function TaskPage() {
   const skillSteps = (plan?.steps ?? []).filter((step) => step.type === 'skill')
   const hasSkillStage = skillSteps.length > 0 || nodes.skills !== 'wait'
   const isVerbatimRun = mode === 'verbatim' || outputMode === 'verbatim'
+  // 空闲时还看不到 mode：自动档先按写作流水线展示，跑起来后由 mode 纠正
+  const flowIsVerbatim = isVerbatimRun
   const isLight = mode === 'direct' || mode === 'brief'
 
   const macroStages: MacroStage[] = isVerbatimRun
@@ -935,12 +941,18 @@ export default function TaskPage() {
                 size="small"
                 value={outputMode}
                 disabled={running}
-                onChange={(value) => handleOutputModeChange(value as OutputMode)}
+                onChange={(value) => handleOutputModeChange(value as OutputModeRequest)}
                 options={[
+                  { label: '自动', value: 'auto' },
                   { label: '生成内容', value: 'generate' },
-                  { label: '直接输出知识库原文', value: 'verbatim' },
+                  { label: '知识库原文', value: 'verbatim' },
                 ]}
               />
+              {outputMode === 'auto' ? (
+                <Tooltip title="按任务描述自动判断：要原文给原文，要成品就走生成；判定结果会在任务页标出">
+                  <InfoCircleOutlined className="section__hint-icon" />
+                </Tooltip>
+              ) : null}
               {outputMode === 'verbatim' ? (
                 <Tooltip title="不经过模型改写，逐字输出整篇原文件">
                   <InfoCircleOutlined className="section__hint-icon" />
@@ -1277,25 +1289,25 @@ export default function TaskPage() {
         <Section
           title="Agent 执行流程"
           description={
-            outputMode === 'verbatim'
+            flowIsVerbatim
               ? '确定性流程：定位文档 → 读取原文件 → 逐字输出，不经过模型改写'
-              : '运行时会按此顺序推进，并实时反馈当前阶段'
+              : outputMode === 'auto'
+                ? '自动档：判成生成就走写作流水线，判成原文则跳过模型直接读原文件'
+                : '运行时会按此顺序推进，并实时反馈当前阶段'
           }
         />
 
         <div className="ws-pipeline">
           <div className="ws-pipeline__flow">
-            {(outputMode === 'verbatim' ? VERBATIM_PIPELINE_STEPS : PIPELINE_STEPS).map(
-              (step, index) => (
-                <span className="ws-pipeline__item" key={step.key}>
-                  {index > 0 ? <ArrowRightOutlined className="ws-pipeline__arrow" /> : null}
-                  <span className="ws-pipeline__step">
-                    <span className="ws-pipeline__icon">{STAGE_ICONS[step.key]}</span>
-                    {step.label}
-                  </span>
+            {(flowIsVerbatim ? VERBATIM_PIPELINE_STEPS : PIPELINE_STEPS).map((step, index) => (
+              <span className="ws-pipeline__item" key={step.key}>
+                {index > 0 ? <ArrowRightOutlined className="ws-pipeline__arrow" /> : null}
+                <span className="ws-pipeline__step">
+                  <span className="ws-pipeline__icon">{STAGE_ICONS[step.key]}</span>
+                  {step.label}
                 </span>
-              ),
-            )}
+              </span>
+            ))}
           </div>
         </div>
 
@@ -1336,7 +1348,7 @@ export default function TaskPage() {
           <Card
             size="small"
             className="ws-idle-card ws-idle-card--recent"
-            title={`最近任务（${outputMode === 'verbatim' ? '原文输出' : '生成内容'}）`}
+            title={`最近任务（${outputMode === 'auto' ? '全部' : outputMode === 'verbatim' ? '原文输出' : '生成内容'}）`}
             extra={
               <Button size="small" type="link" onClick={() => navigate('history')}>
                 全部 <ArrowRightOutlined />

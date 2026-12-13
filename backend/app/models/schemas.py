@@ -13,8 +13,11 @@ from pydantic import BaseModel, Field
 from app.models.state import RetrievalMode
 
 Role = Literal["system", "user", "assistant"]
-# 输出方式：正常生成内容 / 直接输出知识库原文
+# 已落库的输出方式：正常生成内容 / 直接输出知识库原文。
+# 「自动」不进这里——它在建任务前被解析成上面两者之一，记录只保留解析结果。
 OutputMode = Literal["generate", "verbatim"]
+# 请求里可以带「自动」：由模型判定该生成还是该输出原文（见 output_mode_service）。
+OutputModeRequest = Literal["auto", "generate", "verbatim"]
 
 
 class ChatMessageIn(BaseModel):
@@ -351,8 +354,9 @@ class TaskRequest(BaseModel):
     depth: TaskDepth = "auto"
     # 技能默认关闭（显式 opt-in），避免简单任务被技能步骤放大
     use_skills: bool = False
-    # 输出方式：generate = 正常 Agent 生成；verbatim = 直接输出知识库原文
-    output_mode: OutputMode = "generate"
+    # 输出方式：generate = 正常 Agent 生成；verbatim = 直接输出知识库原文；
+    # auto = 让模型读一遍任务描述再决定（解析结果才会落库）
+    output_mode: OutputModeRequest = "generate"
     # verbatim 模式下可指定文档；为空表示自动选择最合适的一篇
     verbatim_document_id: str | None = None
 
@@ -427,6 +431,11 @@ class TaskProfileOut(BaseModel):
     thinking: bool | None = None
     estimated_calls: int | None = None
     reason: str = ""
+    # 提交时选了「自动」才有值：记录请求方式与判定理由（llm / guard / fallback 见日志）
+    output_mode_requested: str = ""
+    output_mode_reason: str = ""
+    # 判定来源：llm = 模型判定；guard = 前置守卫改判；fallback = 判定失败回退
+    output_mode_source: str = ""
 
 
 class WritingBudgetOut(BaseModel):

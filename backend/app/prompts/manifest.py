@@ -31,6 +31,7 @@ PROMPTS: tuple[PromptSpec, ...] = (
     PromptSpec("answer_brief.md", ("target_chars",)),
     PromptSpec("answer_repair.md", ("issue",)),
     PromptSpec("memory_extract.md"),
+    PromptSpec("output_mode.md"),
     PromptSpec("skill_generate.md"),
     PromptSpec("skill_execute.md", ("target_chars",)),
     PromptSpec("skill_continue.md", ("tail", "target_chars")),

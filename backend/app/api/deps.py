@@ -46,6 +46,7 @@ from app.services.knowledge_service import KnowledgeService
 from app.services.mcp_token_service import McpTokenService
 from app.services.memory_package_service import MemoryPackageService
 from app.services.memory_service import MemoryService
+from app.services.output_mode_service import OutputModeResolver
 from app.services.preset_package_service import PresetPackageService
 from app.services.preset_service import PresetService
 from app.services.provider_service import ProviderService
@@ -472,6 +473,13 @@ async def get_task_service(provider: LLMProvider = Depends(get_llm_provider)) ->
         target_total_chars=settings.effective_total_chars,
         default_depth=settings.default_depth,
     )
+
+
+def get_output_mode_resolver(
+    provider: LLMProvider = Depends(get_llm_provider),
+) -> OutputModeResolver:
+    """「自动」输出方式的判定器：与任务共用同一个模型 Provider。"""
+    return OutputModeResolver(provider)
 
 
 def get_task_repository() -> TaskRepository:
