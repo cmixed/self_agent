@@ -697,3 +697,32 @@ ruff / pyright 全绿；前端 167 passed，`npm run check` / `build` 通过。
 ruff / pyright 全绿；前端 167 passed，`check` / `build` 通过。真实浏览器验证：
 上传 1×1 PNG 后侧栏与资料卡都渲染出 blob 图，随后已删除，未在演示数据里留痕。
 
+## 历史任务支持多选与全选批量删除
+
+**变更**：新增 `POST /api/tasks/delete`（body `{task_ids: [...]}`，上限 200），返回
+`deleted` / `running` / `missing` 三类 id；`TaskRepository.delete_tasks` 硬删
+`tasks` 行（`task_runs` 走 `ON DELETE CASCADE`），并把 `memories.source_task_id`
+置空；`CheckpointStore.delete_threads` 按 `thread_id` 清理 `checkpoints.db`。
+历史页加复选框列、常驻批量操作条（已选 / 可删计数、全选、删除所选）与行内删除，
+删除前弹二次确认（列出前 3 条任务名）。`TaskListValue` 暴露 `refreshTasks`，
+删除后同步「最近任务」与顶栏胶囊。
+
+**原因**：运行中的任务被删会让执行线程的后续写入落空（`tasks` 已删、`task_runs`
+无主），因此一律跳过并提示先取消。表头复选框保持 AntD 原生「本页」语义，跨页
+全选交给工具栏那颗标了条数的按钮——实测 `rc-table` 点表头时先调 `onSelectAll`
+再调 `onChange`，自定义的「全选全部」会被随后的本页选中覆盖（只选中 9 条，可删
+20 条）。表格原用 `scroll={{x:'max-content'}}`，最长任务名把表撑到 1283px，1440 下
+操作列被推出可视区；改为固定最小宽 1040、操作列 152。
+
+**骨架**：历史页骨架此前画了真实卡片并不存在的 56px 卡头，又漏画分页块（16+34+16），
+两个误差互相抵消，卡片底边只差 2px 却内部错位 67px。本轮去掉卡头、补上操作条
+（28+12）与分页块，逐块实测：卡片顶 0px、操作条 / 表格 / 末行各 1px、卡片底 2px。
+
+**验证**：新增 `tests/test_task_delete.py` 8 例（级联删运行记录、记忆来源置空、运行中
+跳过、他人任务归 missing、重复 id 去重、检查点按线程清、接口三类回显、空 / 超 200
+返回 422、无检查点存储仍可删）；新增 `utils/taskSelection.test.ts` 7 例。后端 734
+passed（2 个 smoke 用例默认不跑），ruff / pyright 全绿；前端 174 passed，
+`check` / `build` 通过。真实浏览器（1440，22 条任务）：表头全选选 9 条（当页
+减运行中）、工具栏全选 20 条、勾选不触发打开详情、删除 4 条后「可删」从 20 变 16、
+提示「已删除 4 条任务记录」、运行中行复选框与行内删除均 disabled、无 JS 报错；
+演示用任务已按 id 清理干净。

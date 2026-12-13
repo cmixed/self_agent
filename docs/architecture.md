@@ -164,6 +164,11 @@ GET /tasks/{id}/stream ──> 回放缓冲区 + 跟随实时事件
   `stage` / `message`（仅运行中任务），无需额外请求。前端另以
   `GET /api/tasks?limit=20` 轮询做客户端差分，用于把「刚结束」的任务转成
   常驻的「完成待查看」胶囊（短任务不会在两次轮询之间被漏掉）。
+- `POST /api/tasks/delete` 批量硬删历史任务：`tasks` 行删除后 `task_runs` 由
+  `ON DELETE CASCADE` 级联清理，`checkpoints.db` 里该 `thread_id` 的检查点在
+  `CheckpointStore.delete_threads` 里按「所有带 `thread_id` 列的表」清掉。
+  `status = running` 的任务不删（执行线程仍在写运行记录），随响应放进 `running`
+  让前端提示先取消；长期记忆保留，只置空 `source_task_id`。
 - 前端同一时刻只**观察**一个任务（工作台内容），但后端可同时执行多个任务：
   切换观察对象只是断开旧订阅，旧任务继续跑并留在胶囊里。运行中始终可以点
   「新建任务」回到输入区（只断开观察、不取消后端任务），再提交第二个并行任务。

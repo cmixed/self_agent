@@ -776,6 +776,7 @@ L1 目录：Planner 只看 skill_id / name / description（不看正文）
 | `POST` | `/api/chat` | 非流式对话（Phase 1 直连模型） |
 | `POST` | `/api/tasks` | 同步执行 Agent 任务，返回计划与最终结果 |
 | `POST` | `/api/tasks/stream` | 以 SSE 推送任务执行进度 |
+| `POST` | `/api/tasks/delete` | 批量删除历史任务（运行中的跳过，返回三类 id） |
 | `POST` | `/api/documents/upload` | 上传并索引文档（PDF / TXT / MD） |
 | `GET` | `/api/documents` | 列出已索引文档 |
 | `DELETE` | `/api/documents/{id}` | 删除文档及其向量 |
