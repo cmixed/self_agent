@@ -648,3 +648,31 @@ cd frontend && npm run check && npm test && npm run build
 ```
 
 后端 705 passed，前端 166 passed；两套门禁全通过。
+
+## 输出方式改为「自动 / 生成内容 / 知识库原文」
+
+**变更**：工作台「输出方式」两档改三档，`auto` 为默认。新增
+`services/output_mode_service.py`（`OutputModeResolver`）与 `prompts/output_mode.md`；
+`POST /api/tasks` 与 `/api/tasks/stream` 在建任务前判定，判定结果与依据写进
+`profile.output_mode_requested / output_mode_reason / output_mode_source`；
+`TaskProfileOut` 增加三个回显字段；任务详情「输出方式」一格并排显示结果与「自动判定」。
+
+**原因**：用户说「把那份文档一字不改给我」时去找「知识库原文」，说「根据资料写综述」
+时去找「生成内容」——档位本来就该由任务描述决定。两条路径在建任务前就分岔
+（Graph vs 确定性读文件），所以「自动」只能是**提交时的一次判定**，不能是第四种执行路径。
+`auto` 因此不落库：`OutputModeRequest`（请求，含 auto）与 `OutputMode`（存储，两值）分开，
+不动数据表、不影响历史筛选，重跑沿用判定结果。
+
+**判定放在守卫之后**：不检索、范围内无文档、未配置模型时直接判生成，不花调用；
+模型失败或返回非法枚举回退生成（`source=fallback`），不阻断任务。
+
+**表单档位不回写**：`task_started` / `task_completed` 带回实际路径（`mode` / `profile` /
+`verbatim`），但不再 `setOutputMode`——否则第一次判成原文后档位被改成固定值，
+下次运行就不再自动。结果区改按 `mode` 渲染流程条与说明；「最近任务」在自动档下不筛输出方式。
+
+**验证**：后端新增 `tests/test_output_mode.py`（11 例：模型判定 / 四条守卫 / 失败回退 /
+非法枚举 / 非自动原样返回 / 整链路 auto→原文并回显 profile）；前端新增「自动档跑成原文时
+表单仍是自动」用例。后端 715 passed（`test_provider_probe.py` 有 1 例与本次无关的环境性
+失败：探测未监听端口时返回「超时」而非「无法连接」，`git stash` 后同样失败）；
+ruff / pyright 全绿；前端 167 passed，`npm run check` / `build` 通过。
+
