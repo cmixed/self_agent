@@ -407,6 +407,13 @@ Dock        当前页操作 + 页内搜索按钮 + 全局动作（返回 / 帮�
 SQLite 连接统一启用 WAL / `synchronous=NORMAL` / `busy_timeout`；任务尝试按
 `task_runs(task_id, attempt_no DESC)` 建复合索引，列表与详情都取最新一次尝试。
 
+账号注销（`DELETE /api/auth/account`）在同一个事务里完成：`tasks`（连带
+`task_runs` 级联）、`memories`、`user_preferences`、`api_keys`、`mcp_tokens`、
+`auth_tokens`、`password_reset_codes`、`team_group_members`、以该成员为主体的
+`kb_shares`、`op_proposals` 全部删除；`knowledge_bases.owner_id`、
+`collections.owner_id`、`team_groups.created_by` 改指向最早的管理员（资产转交而不是
+删除）。头像文件与这些任务在 `checkpoints.db` 里的检查点随后清理。
+
 ## 6. 有意的取舍
 
 - 单 Agent + 多节点工作流，不做 Multi-Agent / Swarm；
