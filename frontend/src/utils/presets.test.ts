@@ -41,6 +41,18 @@ describe('filterPresetsByMode', () => {
       'verbatim',
     ])
   })
+
+  it('「自动」不锁输出方式：两种预设都保留，顺序不变', () => {
+    const items = [
+      { ...preset('gen'), output_mode: 'generate' as const },
+      { ...preset('verbatim'), output_mode: 'verbatim' as const },
+    ]
+
+    expect(filterPresetsByMode(items, 'auto').map((item) => item.preset_id)).toEqual([
+      'gen',
+      'verbatim',
+    ])
+  })
 })
 
 describe('splitWorkspacePresets', () => {

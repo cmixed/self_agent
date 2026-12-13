@@ -8,12 +8,16 @@ export const WORKSPACE_PRESET_LIMIT = 6
 /**
  * 只保留指定输出方式的预设。
  *
- * 旧数据没有 `output_mode` 时按「生成内容」处理，避免升级后旧预设消失。
+ * - 旧数据没有 `output_mode` 时按「生成内容」处理，避免升级后旧预设消失；
+ * - 「自动」不锁输出方式，两种预设都要显示：自动是**提交时再判定**，预设本身
+ *   仍然带着自己的输出方式（生成 / 原文）。此前这里直接按 `'auto'` 比对，
+ *   没有一条预设匹配得上，工作台的预设区就整块空了。
  */
 export function filterPresetsByMode(
   presets: readonly PresetInfo[],
   outputMode: string,
 ): PresetInfo[] {
+  if (outputMode === 'auto') return [...presets]
   return presets.filter((preset) => (preset.output_mode ?? 'generate') === outputMode)
 }
 

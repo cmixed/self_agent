@@ -274,7 +274,8 @@ export default function TaskPage() {
     [outputMode, recentTasks],
   )
   const lastTask = useMemo(() => pickLastTask(modeRecentTasks), [modeRecentTasks])
-  // 两种输出方式的预设相互独立：工作台只展示当前模式的预设
+  // 两种输出方式的预设相互独立：生成内容 / 原文输出只展示各自的预设；
+  // 「自动」两种都摆出来（预设自己的输出方式决定执行路径），因此要标一下「原文」
   const modePresets = useMemo(() => filterPresetsByMode(presets, outputMode), [outputMode, presets])
   const { visible: workspacePresets, hidden: hiddenPresets } = useMemo(
     () =>
@@ -1219,6 +1220,11 @@ export default function TaskPage() {
                       </Tooltip>
                     </div>
                     <div className="ws-preset__desc">{preset.description}</div>
+                    {outputMode === 'auto' && preset.output_mode === 'verbatim' ? (
+                      <Tag className="ws-preset__scope" color="cyan">
+                        点开会切到「原文输出」
+                      </Tag>
+                    ) : null}
                     {scopeInfo ? (
                       <Tag
                         className="ws-preset__scope"
