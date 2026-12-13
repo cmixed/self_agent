@@ -9,11 +9,19 @@ from __future__ import annotations
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Response, status
 
-from app.api.deps import build_auth_service, get_current_user
+from app.api.deps import (
+    build_auth_service,
+    build_user_repository,
+    get_checkpoint_store,
+    get_current_user,
+)
 from app.auth.service import AuthError
+from app.core.logging import get_logger
 from app.memory.users import UserRecord
 from app.models.auth_schemas import (
     ChangePasswordRequest,
+    DeleteAccountRequest,
+    DeleteAccountResponse,
     LoginRequest,
     LoginResponse,
     MemberOut,
@@ -21,8 +29,11 @@ from app.models.auth_schemas import (
     ResetRequestRequest,
     ResetRequestResponse,
 )
+from app.services.account_service import AccountService
+from app.services.avatar_service import AvatarService
 
 router = APIRouter(prefix="/api/auth", tags=["auth"])
+logger = get_logger(__name__)
 
 
 def to_member(user: UserRecord) -> MemberOut:
@@ -108,3 +119,33 @@ async def confirm_reset(payload: ResetConfirmRequest) -> Response:
     except AuthError as exc:
         raise _http_error(exc) from exc
     return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.delete("/account", response_model=DeleteAccountResponse)
+async def delete_account(
+    payload: DeleteAccountRequest,
+    user: UserRecord = Depends(get_current_user),
+) -> DeleteAccountResponse:
+    """注销自己的账号（不可恢复）。
+
+    - 需要再输一次密码：会话被他人接管时，不能凭一个有效令牌就把账号删掉；
+    - 唯一的可用管理员不能删（删完没人能审批共享、管理成员）；
+    - 名下知识库 / 资料集 / 分组转给最早的管理员，个人数据（任务、记忆、偏好、
+      密钥、令牌、组关系、生效中的共享授予、提案）一并清掉，头像与检查点也删。
+    """
+    service = AccountService(build_user_repository(), AvatarService(), get_checkpoint_store())
+    try:
+        purge = await service.delete(user, payload.password)
+    except AuthError as exc:
+        raise _http_error(exc) from exc
+    logger.info(
+        "注销账号",
+        extra={
+            "event": "account_deleted",
+            "user_id": user.user_id,
+            "successor_id": purge.successor_id,
+            **{f"deleted_{key}": value for key, value in purge.counts.items()},
+            "status": "ok",
+        },
+    )
+    return DeleteAccountResponse(successor_id=purge.successor_id, deleted=purge.counts)

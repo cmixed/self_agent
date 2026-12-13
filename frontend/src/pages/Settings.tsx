@@ -20,6 +20,7 @@ import {
   Form,
   Input,
   InputNumber,
+  Modal,
   Popconfirm,
   Segmented,
   Space,
@@ -45,7 +46,14 @@ import {
   listPresets,
   previewBackupImport,
 } from '../services/api'
-import { changePassword, getCachedUser } from '../services/auth'
+import {
+  changePassword,
+  clearSession,
+  deleteAccount,
+  getAutoLogin,
+  getCachedUser,
+  setAutoLogin,
+} from '../services/auth'
 import type { Member } from '../services/auth'
 import { useTaskList } from '../state/taskRun'
 import { useShortcuts } from '../state/shortcuts'
@@ -135,6 +143,12 @@ export default function SettingsPage({
   // 当前成员放进 state：改昵称 / 头像后本页要立刻反映，不能只读一次缓存
   const [me, setMe] = useState<Member | null>(() => getCachedUser())
 
+  // --- 登录偏好与注销 ---
+  const [autoLogin, setAutoLoginState] = useState(() => getAutoLogin())
+  const [deleteOpen, setDeleteOpen] = useState(false)
+  const [deletePassword, setDeletePassword] = useState('')
+  const [deleting, setDeleting] = useState(false)
+
   const refreshLibrary = useCallback(async () => {
     try {
       const [categoryData, documentData] = await Promise.all([listCategories(), listDocuments()])
@@ -179,6 +193,42 @@ export default function SettingsPage({
     setMode('system')
     message.success('已恢复默认设置（主题改为跟随系统）')
   }, [clearAcknowledged, message, setMode, updatePillSettings])
+
+  /** 自动登录开关：立刻把令牌搬到 localStorage / sessionStorage，无需重新登录。 */
+  const handleAutoLoginChange = useCallback(
+    (checked: boolean) => {
+      setAutoLogin(checked)
+      setAutoLoginState(checked)
+      message.success(
+        checked
+          ? '已开启自动登录，下次打开浏览器直接进入'
+          : '已关闭自动登录，关闭浏览器后需重新登录',
+      )
+    },
+    [message],
+  )
+
+  const handleDeleteAccount = useCallback(async () => {
+    if (!deletePassword) {
+      message.warning('请输入当前密码')
+      return
+    }
+    setDeleting(true)
+    try {
+      const result = await deleteAccount(deletePassword)
+      const tasks = result.deleted.tasks ?? 0
+      setDeleteOpen(false)
+      setDeletePassword('')
+      message.success(`账号已注销，已清理 ${tasks} 条任务与个人数据`)
+      clearSession()
+      // 让提示先露一下脸，再回到登录页（此时外壳已无令牌）
+      window.setTimeout(() => window.location.reload(), 700)
+    } catch (err) {
+      message.error(err instanceof Error ? err.message : '注销失败')
+    } finally {
+      setDeleting(false)
+    }
+  }, [deletePassword, message])
 
   const handleExportAll = async () => {
     setExporting(true)
@@ -604,6 +654,11 @@ export default function SettingsPage({
             </Text>
           }
         />
+        <SettingsRow
+          title="自动登录"
+          description="开启后，下次打开浏览器仍处于登录态；关闭后，关闭浏览器即退出（当前这一页不受影响）。"
+          control={<Switch checked={autoLogin} onChange={handleAutoLoginChange} />}
+        />
       </Card>
 
       <Card title="修改密码">
@@ -652,6 +707,52 @@ export default function SettingsPage({
           </Button>
         </Form>
       </Card>
+
+      <Card title="注销账号">
+        <SettingsRow
+          title="删除此账号"
+          description="任务历史、长期记忆、偏好、接口密钥、MCP 令牌、组关系与头像会一并删除；名下的知识库、资料集与分组转交给最早的管理员。操作不可恢复。"
+          control={
+            <Button danger icon={<DeleteOutlined />} onClick={() => setDeleteOpen(true)}>
+              删除账号
+            </Button>
+          }
+        />
+        <div className="settings-actions">
+          <Text type="secondary">
+            系统至少保留一个可用管理员：若当前是唯一管理员，请先新增一个管理员再注销。
+          </Text>
+        </div>
+      </Card>
+
+      <Modal
+        open={deleteOpen}
+        title="删除此账号"
+        okText="确认删除"
+        cancelText="取消"
+        okButtonProps={{ danger: true, loading: deleting }}
+        onOk={() => void handleDeleteAccount()}
+        onCancel={() => {
+          setDeleteOpen(false)
+          setDeletePassword('')
+        }}
+        destroyOnHidden
+      >
+        <Space direction="vertical" size={12} style={{ width: '100%' }}>
+          <Alert
+            type="warning"
+            showIcon
+            message="该操作不可恢复"
+            description="任务历史、长期记忆、密钥与令牌会永久删除；名下的知识库、资料集与分组转交给最早的管理员，库里文档与共享关系保留。"
+          />
+          <Input.Password
+            placeholder="输入当前密码确认"
+            value={deletePassword}
+            onChange={(event) => setDeletePassword(event.target.value)}
+            autoComplete="current-password"
+          />
+        </Space>
+      </Modal>
     </>
   )
 

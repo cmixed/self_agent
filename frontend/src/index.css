@@ -3961,6 +3961,44 @@ html[data-theme='dark'] body {
   margin-top: 8px;
 }
 
+/* 已保存的账号：标签可点回填、可点 × 移除（只删本机记录） */
+.login-accounts {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ws-space-2);
+  margin-bottom: var(--ws-space-4);
+}
+
+.login-accounts__label {
+  font-size: 12px;
+  color: var(--ant-color-text-tertiary);
+}
+
+.login-accounts__list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ws-space-2);
+}
+
+.login-account {
+  margin-inline-end: 0;
+  cursor: pointer;
+}
+
+/* 记住密码 / 自动登录并排；提示行解释两者差别，避免两个开关看起来一样 */
+.login-options {
+  display: flex;
+  align-items: center;
+  gap: var(--ws-space-5);
+  margin-bottom: var(--ws-space-1);
+}
+
+.login-options__hint {
+  display: block;
+  margin-bottom: var(--ws-space-4);
+  font-size: 12px;
+}
+
 .login-code-row {
   display: flex;
   gap: 8px;

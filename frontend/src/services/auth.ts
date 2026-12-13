@@ -11,6 +11,24 @@ import { invalidateResources } from './resourceCache'
 const API_BASE = '/api'
 const TOKEN_KEY = 'kb-agent.auth.token'
 const USER_KEY = 'kb-agent.auth.user'
+const ACCOUNTS_KEY = 'kb-agent.auth.accounts'
+const AUTO_LOGIN_KEY = 'kb-agent.auth.auto_login'
+/** 登录页最多保留几个「已保存的账号」 */
+const MAX_SAVED_ACCOUNTS = 5
+
+/**
+ * 登录页本地保存的账号。
+ *
+ * `password` 只在勾了「记住密码」时存在，**明文存在本机 localStorage**——
+ * 这是本地便利而不是安全机制：同机、同浏览器配置文件的任何人都读得到。
+ * 不勾就只记账号名，密码永远不落盘。
+ */
+export interface SavedAccount {
+  account: string
+  display_name?: string
+  password?: string
+  last_login_at: string
+}
 
 export interface Member {
   user_id: string
@@ -44,12 +62,53 @@ export function onUnauthorized(handler: (() => void) | null) {
   unauthorizedHandler = handler
 }
 
-export function getToken(): string {
+function readStored(key: string): string {
   try {
-    return localStorage.getItem(TOKEN_KEY) ?? ''
+    return localStorage.getItem(key) ?? sessionStorage.getItem(key) ?? ''
   } catch {
     return ''
   }
+}
+
+/**
+ * 令牌可能在 localStorage（自动登录）或 sessionStorage（仅本次会话）。
+ * 读取时两处都看，写入时按「自动登录」开关决定放哪——关闭自动登录
+ * 等于让令牌随浏览器会话一起消失。
+ */
+export function getToken(): string {
+  return readStored(TOKEN_KEY)
+}
+
+/** 是否自动登录（默认开启，与改动之前的行为一致）。 */
+export function getAutoLogin(): boolean {
+  try {
+    return localStorage.getItem(AUTO_LOGIN_KEY) !== 'off'
+  } catch {
+    return true
+  }
+}
+
+function writeToken(token: string, autoLogin: boolean): void {
+  try {
+    if (autoLogin) {
+      sessionStorage.removeItem(TOKEN_KEY)
+      localStorage.setItem(TOKEN_KEY, token)
+    } else {
+      localStorage.removeItem(TOKEN_KEY)
+      sessionStorage.setItem(TOKEN_KEY, token)
+    }
+    localStorage.setItem(AUTO_LOGIN_KEY, autoLogin ? 'on' : 'off')
+  } catch {
+    // localStorage / sessionStorage 不可用时退化为内存态
+  }
+}
+
+/**
+ * 开关自动登录。切换时**立刻**把当前令牌搬到对应存储：关闭后不用等下次登录，
+ * 关掉浏览器就已经是退出状态。
+ */
+export function setAutoLogin(value: boolean): void {
+  writeToken(getToken(), value)
 }
 
 export function getCachedUser(): Member | null {
@@ -61,9 +120,9 @@ export function getCachedUser(): Member | null {
   }
 }
 
-function persist(token: string, user: Member) {
+function persist(token: string, user: Member, autoLogin = getAutoLogin()) {
+  writeToken(token, autoLogin)
   try {
-    localStorage.setItem(TOKEN_KEY, token)
     localStorage.setItem(USER_KEY, JSON.stringify(user))
   } catch {
     // localStorage 不可用（隐私模式）时退化为内存态：本次会话仍可用
@@ -84,6 +143,7 @@ export function clearSession() {
   try {
     localStorage.removeItem(TOKEN_KEY)
     localStorage.removeItem(USER_KEY)
+    sessionStorage.removeItem(TOKEN_KEY)
   } catch {
     // 忽略
   }
@@ -135,7 +195,11 @@ async function requestJson<T>(path: string, init?: RequestInit): Promise<T> {
 
 // ---------- 登录 ----------
 
-export async function login(account: string, password: string): Promise<LoginResponse> {
+export async function login(
+  account: string,
+  password: string,
+  options: { autoLogin?: boolean } = {},
+): Promise<LoginResponse> {
   const response = await fetch(`${API_BASE}/auth/login`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -145,8 +209,79 @@ export async function login(account: string, password: string): Promise<LoginRes
     throw await toError(response)
   }
   const data = (await response.json()) as LoginResponse
-  persist(data.token, data.user)
+  persist(data.token, data.user, options.autoLogin ?? getAutoLogin())
   return data
+}
+
+// ---------- 已保存的账号 ----------
+
+export function listSavedAccounts(): SavedAccount[] {
+  try {
+    const raw = localStorage.getItem(ACCOUNTS_KEY)
+    const parsed: unknown = raw ? JSON.parse(raw) : []
+    if (!Array.isArray(parsed)) return []
+    return parsed.filter(
+      (item): item is SavedAccount =>
+        typeof item === 'object' &&
+        item !== null &&
+        typeof (item as SavedAccount).account === 'string',
+    )
+  } catch {
+    return []
+  }
+}
+
+function writeSavedAccounts(list: SavedAccount[]): void {
+  try {
+    localStorage.setItem(ACCOUNTS_KEY, JSON.stringify(list.slice(0, MAX_SAVED_ACCOUNTS)))
+  } catch {
+    // 忽略：存不下就只是下次要重新输账号
+  }
+}
+
+function sameAccount(left: string, right: string): boolean {
+  return left.trim().toLowerCase() === right.trim().toLowerCase()
+}
+
+/**
+ * 记下这个账号（最近登录的排最前）。
+ *
+ * `password` 省略 = 只记账号：上一轮存过的密码也会一起被清掉，
+ * 因为调用方取消勾选「记住密码」就是要它消失。
+ */
+export function rememberAccount(
+  account: string,
+  options: { password?: string; user?: Member } = {},
+): void {
+  const name = account.trim()
+  if (!name) return
+  const stored = listSavedAccounts()
+  const previous = stored.find((item) => sameAccount(item.account, name))
+  const rest = stored.filter((item) => !sameAccount(item.account, name))
+  writeSavedAccounts([
+    {
+      account: name,
+      display_name: options.user?.display_name ?? previous?.display_name,
+      password: options.password,
+      last_login_at: new Date().toISOString(),
+    },
+    ...rest,
+  ])
+}
+
+/** 从登录页移除一个已保存的账号（只删本地记录，不动服务器上的账号）。 */
+export function forgetAccount(account: string): void {
+  writeSavedAccounts(listSavedAccounts().filter((item) => !sameAccount(item.account, account)))
+}
+
+/** 注销当前账号（不可恢复）：需要再输一次密码。 */
+export async function deleteAccount(
+  password: string,
+): Promise<{ successor_id: string; deleted: Record<string, number> }> {
+  return requestJson<{ successor_id: string; deleted: Record<string, number> }>('/auth/account', {
+    method: 'DELETE',
+    body: JSON.stringify({ password }),
+  })
 }
 
 export async function logout(): Promise<void> {

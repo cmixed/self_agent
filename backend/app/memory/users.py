@@ -62,6 +62,15 @@ def new_user_id() -> str:
     return f"u-{uuid.uuid4().hex[:12]}"
 
 
+@dataclass(frozen=True)
+class AccountPurge:
+    """注销账号的结果：承接资产的成员、被删任务的 id、各表清理行数。"""
+
+    successor_id: str
+    task_ids: list[str]
+    counts: dict[str, int]
+
+
 class UserRepository:
     """成员、令牌、重置验证码的持久化操作。"""
 
@@ -289,3 +298,62 @@ class UserRepository:
                 "UPDATE password_reset_codes SET used_at = ? WHERE user_id = ?", (now, user_id)
             )
             connection.commit()
+
+    # ---------- 注销 ----------
+
+    def purge(self, user_id: str, *, successor_id: str) -> AccountPurge:
+        """注销成员：删掉个人数据，把名下资产转给 ``successor_id``。
+
+        单事务完成——「任务删了但用户还在」这类半截状态比拒绝删除更难收拾。
+
+        资产（知识库 / 资料集 / 分组）**转交而不是删除**：库里的文档与共享关系
+        都是团队资产，跟着账号一起消失等于误删别人的资料。个人数据（任务、记忆、
+        偏好、密钥、令牌、组关系、生效中的共享授予、提案）一律清掉，其中任务行
+        删除后 ``task_runs`` 由外键级联。
+        """
+        with self._database.connect() as connection:
+            task_rows = connection.execute(
+                "SELECT task_id FROM tasks WHERE user_id = ?", (user_id,)
+            ).fetchall()
+            task_ids = [str(row["task_id"]) for row in task_rows]
+
+            counts: dict[str, int] = {}
+            transfers = (
+                ("knowledge_bases", "UPDATE knowledge_bases SET owner_id = ? WHERE owner_id = ?"),
+                ("collections", "UPDATE collections SET owner_id = ? WHERE owner_id = ?"),
+                ("team_groups", "UPDATE team_groups SET created_by = ? WHERE created_by = ?"),
+            )
+            for key, statement in transfers:
+                cursor = connection.execute(statement, (successor_id, user_id))
+                counts[key] = int(cursor.rowcount or 0)
+
+            deletions = (
+                ("shares", "DELETE FROM kb_shares WHERE subject_type = 'user' AND subject_id = ?"),
+                ("group_members", "DELETE FROM team_group_members WHERE user_id = ?"),
+                ("proposals", "DELETE FROM op_proposals WHERE actor_id = ?"),
+                ("tasks", "DELETE FROM tasks WHERE user_id = ?"),
+                ("memories", "DELETE FROM memories WHERE user_id = ?"),
+                ("preferences", "DELETE FROM user_preferences WHERE user_id = ?"),
+                ("api_keys", "DELETE FROM api_keys WHERE user_id = ?"),
+                ("mcp_tokens", "DELETE FROM mcp_tokens WHERE user_id = ?"),
+                ("auth_tokens", "DELETE FROM auth_tokens WHERE user_id = ?"),
+                ("reset_codes", "DELETE FROM password_reset_codes WHERE user_id = ?"),
+            )
+            for key, statement in deletions:
+                cursor = connection.execute(statement, (user_id,))
+                counts[key] = int(cursor.rowcount or 0)
+
+            connection.execute("DELETE FROM users WHERE user_id = ?", (user_id,))
+            connection.commit()
+        return AccountPurge(successor_id=successor_id, task_ids=task_ids, counts=counts)
+
+    def first_admin_excluding(self, user_id: str) -> UserRecord | None:
+        """最早的、仍可用的其他管理员：注销时承接资产的兜底人选。"""
+        with self._database.connect() as connection:
+            row = connection.execute(
+                """SELECT * FROM users
+                    WHERE role = ? AND status = ? AND user_id != ?
+                    ORDER BY created_at ASC LIMIT 1""",
+                (ROLE_ADMIN, STATUS_ACTIVE, user_id),
+            ).fetchone()
+        return _row_to_user(row)

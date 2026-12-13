@@ -81,5 +81,18 @@ class AdminResetPasswordRequest(BaseModel):
     new_password: str
 
 
+class DeleteAccountRequest(BaseModel):
+    """注销自己的账号：必须再输一次密码，避免拿着未锁屏的会话误点。"""
+
+    password: str = Field(min_length=1, description="当前登录密码")
+
+
+class DeleteAccountResponse(BaseModel):
+    """注销结果：谁接下了资产，以及各表清理了多少行。"""
+
+    successor_id: str
+    deleted: dict[str, int] = Field(default_factory=dict)
+
+
 class MemberListResponse(BaseModel):
     items: list[MemberOut]
