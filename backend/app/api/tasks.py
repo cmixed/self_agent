@@ -40,6 +40,8 @@ from app.memory.users import UserRecord
 from app.models.schemas import (
     CancelTaskResponse,
     OutputMode,
+    TaskDeleteRequest,
+    TaskDeleteResponse,
     TaskDetailResponse,
     TaskListResponse,
     TaskRequest,
@@ -428,6 +430,49 @@ async def list_tasks(
         user_id=user_id, limit=limit, status=status, output_mode=output_mode
     )
     return TaskListResponse(tasks=[_to_summary(record, registry=registry) for record in records])
+
+
+@router.post("/tasks/delete", response_model=TaskDeleteResponse)
+async def delete_tasks(
+    payload: TaskDeleteRequest,
+    registry: TaskRegistry = Depends(get_task_registry),
+    checkpoints: CheckpointStore | None = Depends(get_checkpoint_store),
+    repository: TaskRepository = Depends(get_task_repository),
+    user_id: str = Depends(get_user_id),
+) -> TaskDeleteResponse:
+    """批量删除历史任务（硬删除，不可恢复）。
+
+    运行中的任务跳过：执行线程仍在写 ``task_runs``，硬删会让后续写入落空，
+    前端需要先「取消」再删。任务正文、运行记录、Agent 检查点一起清理；
+    由该任务提取的长期记忆保留（那是学到的东西），只断开来源引用。
+    """
+    requested = list(dict.fromkeys(payload.task_ids))
+    # 进程内注册表最权威（刚启动、库里的 status 还没来得及改的运行也认）；
+    # 其余交给仓储按库里的状态判定。
+    in_flight = [task_id for task_id in requested if registry.is_running(task_id)]
+    in_flight_set = set(in_flight)
+    outcome = await repository.delete_tasks(
+        user_id=user_id, task_ids=[task_id for task_id in requested if task_id not in in_flight_set]
+    )
+    running = [
+        task_id
+        for task_id in requested
+        if task_id in in_flight_set or task_id in set(outcome.running)
+    ]
+    if outcome.deleted and checkpoints is not None:
+        await checkpoints.delete_threads(outcome.deleted)
+    logger.info(
+        "删除历史任务",
+        extra={
+            "event": "tasks_deleted",
+            "user_id": user_id,
+            "requested": len(requested),
+            "deleted": len(outcome.deleted),
+            "running": len(running),
+            "status": "ok",
+        },
+    )
+    return TaskDeleteResponse(deleted=outcome.deleted, running=running, missing=outcome.missing)
 
 
 def _resumable(status_value: str, snapshot: dict | None) -> bool:

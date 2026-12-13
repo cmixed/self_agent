@@ -3138,6 +3138,41 @@ html[data-theme='dark'] body {
   height: 28px;
   flex: none;
 }
+/* 迷你按钮：历史页批量操作条用的是 size=small（24），比工具栏默认的 28 矮一档 */
+.sk-line--btn-sm {
+  width: 76px;
+  height: 28px;
+  flex: none;
+}
+/* 批量操作条：实测 .bulk-bar 内容高 28（size=small 按钮）+ 12 下间距，常驻一行 */
+.sk-bulk {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 28px;
+  margin-bottom: var(--ws-space-3);
+}
+.sk-bulk__actions {
+  display: flex;
+  gap: var(--ws-space-2);
+}
+/* 分页块：AntD Pagination 上下各 16 外边距、页码 34×34，整体右对齐。
+   历史页卡片底部到表格底部是 87px，漏画这块骨架就会整块变矮。 */
+.sk-pagination {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--ws-space-2);
+  height: 34px;
+  margin: var(--ws-space-4) 0;
+}
+.sk-pagination__item {
+  width: 34px;
+  height: 34px;
+  border-radius: var(--ws-radius-sm);
+  background: var(--ws-chip);
+  box-shadow: inset 0 1px 0 var(--ws-chip-sheen);
+}
 /* 大号按钮：只有工作台操作行是默认尺寸（34），其余都是 size=small（28） */
 .sk-line--btn-lg {
   width: 110px;
@@ -4433,6 +4468,43 @@ html[data-theme='dark'] .ant-checkbox-inner {
 
 .ant-alert {
   border-radius: var(--ws-radius);
+}
+
+/* =============================================================================
+   历史任务的批量操作条
+   - 常驻一行（24px 控件 + 12px 下间距），选中与否都占位，勾选时不推着表格跳
+   - 左侧说明兼作「为什么运行中的勾不上」的提示，右侧是全选与删除
+   ============================================================================= */
+.bulk-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ws-space-3);
+  padding-bottom: var(--ws-space-3);
+}
+
+.bulk-bar__info {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.bulk-confirm p {
+  margin: 0 0 var(--ws-space-2);
+}
+
+.bulk-confirm ul {
+  margin: 0;
+  padding-left: var(--ws-space-5);
+  color: var(--ant-color-text-secondary);
+}
+
+.bulk-confirm li {
+  margin-bottom: var(--ws-space-1);
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
 
 /* =============================================================================

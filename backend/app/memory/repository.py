@@ -37,6 +37,15 @@ class TaskRecord:
 
 
 @dataclass(frozen=True)
+class TaskDeleteOutcome:
+    """批量删除任务的结果：删掉的、因运行中跳过的、不存在或不属于本人的。"""
+
+    deleted: list[str]
+    running: list[str]
+    missing: list[str]
+
+
+@dataclass(frozen=True)
 class TaskAttempt:
     """任务的一次运行尝试（首次执行 / 继续生成 / 重新生成）。"""
 
@@ -112,6 +121,18 @@ class TaskRepository:
         output_mode: str | None = None,
     ) -> list[TaskRecord]:
         return await asyncio.to_thread(self._list_tasks, user_id, limit, status, output_mode)
+
+    async def delete_tasks(self, *, user_id: str, task_ids: list[str]) -> TaskDeleteOutcome:
+        """批量硬删除本人的任务记录。
+
+        运行中的任务**不删**：执行线程仍在写 task_runs，硬删会后写失败并把 DOM
+        留在半截状态；前端应提供「先取消再删」。
+
+        只删 ``tasks`` 表：``task_runs`` 靠 ``ON DELETE CASCADE`` 一并清理。
+        长期记忆不删（那是「学到的东西」），只把 ``source_task_id`` 置空，
+        避免记忆页留下指向已删任务、点开必然 404 的入口。
+        """
+        return await asyncio.to_thread(self._delete_tasks, user_id, task_ids)
 
     # --- 同步实现（在线程中执行）---
 
@@ -314,6 +335,38 @@ class TaskRepository:
         with self._database.connect() as connection:
             rows = connection.execute(query, params).fetchall()
         return [record for row in rows if (record := _row_to_summary(row)) is not None]
+
+    def _delete_tasks(self, user_id: str, task_ids: list[str]) -> TaskDeleteOutcome:
+        # 去重并保持请求顺序：响应里的三类 id 要和请求一一对得上，方便前端回显
+        ids = list(dict.fromkeys(task_ids))
+        if not ids:
+            return TaskDeleteOutcome(deleted=[], running=[], missing=[])
+        marks = ",".join("?" * len(ids))
+        with self._database.connect() as connection:
+            rows = connection.execute(
+                f"SELECT task_id, status FROM tasks WHERE user_id = ? AND task_id IN ({marks})",
+                (user_id, *ids),
+            ).fetchall()
+            found = {row["task_id"]: row["status"] for row in rows}
+            deleted = [
+                task_id for task_id in ids if task_id in found and found[task_id] != "running"
+            ]
+            running = [task_id for task_id in ids if found.get(task_id) == "running"]
+            # 别人的任务与不存在的 id 归为一类：不区分，避免探测他人任务是否存在
+            missing = [task_id for task_id in ids if task_id not in found]
+            if deleted:
+                deleted_marks = ",".join("?" * len(deleted))
+                connection.execute(
+                    f"DELETE FROM tasks WHERE user_id = ? AND task_id IN ({deleted_marks})",
+                    (user_id, *deleted),
+                )
+                connection.execute(
+                    f"""UPDATE memories SET source_task_id = NULL
+                         WHERE user_id = ? AND source_task_id IN ({deleted_marks})""",
+                    (user_id, *deleted),
+                )
+                connection.commit()
+        return TaskDeleteOutcome(deleted=deleted, running=running, missing=missing)
 
 
 def _row_to_record(row: Any) -> TaskRecord | None:

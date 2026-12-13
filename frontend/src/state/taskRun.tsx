@@ -165,6 +165,8 @@ export interface TaskListValue {
   clearAcknowledged: () => void
   /** 任务状态变化信号：列表页 / 最近任务据此刷新 */
   tasksVersion: number
+  /** 重新拉取最近任务：历史页删掉任务后同步「最近任务」与顶栏胶囊 */
+  refreshTasks: (options?: { restore?: boolean }) => Promise<void>
 }
 
 export interface TaskFormValue {
@@ -1230,6 +1232,7 @@ export function TaskRunProvider({ children }: { children: ReactNode }) {
       updatePillSettings,
       clearAcknowledged,
       tasksVersion,
+      refreshTasks,
     }),
     [
       acknowledgeAllFinished,
@@ -1238,6 +1241,7 @@ export function TaskRunProvider({ children }: { children: ReactNode }) {
       finishedTasks,
       pillSettings,
       running,
+      refreshTasks,
       runningTasks,
       taskId,
       tasksVersion,

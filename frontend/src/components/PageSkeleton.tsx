@@ -132,6 +132,22 @@ function Table({
   )
 }
 
+/**
+ * 批量操作条：真实是 `.bulk-bar`（24px 小按钮 + 12px 下间距）。历史页在卡片与
+ * 表格之间常驻这一行，骨架不画就会在替换时整张表上移 36px。
+ */
+function BulkBar() {
+  return (
+    <div className="sk-bulk" aria-hidden="true">
+      <div className="sk-line" style={{ width: 168 }} />
+      <div className="sk-bulk__actions">
+        <div className="sk-line sk-line--btn-sm" />
+        <div className="sk-line sk-line--btn-sm" />
+      </div>
+    </div>
+  )
+}
+
 function CardBlock({ height = 160 }: { height?: number }) {
   return <div className="sk-card" style={{ height }} aria-hidden="true" />
 }
@@ -297,13 +313,25 @@ function PresetsSkeleton() {
   )
 }
 
+/**
+ * 历史任务：卡片里没有卡头，从上到下是批量操作条 → 表格 → 分页。
+ *
+ * 实测（1440×980）：卡片 741（body 内边距 20，操作条 40，表格 593，分页块 16+34+16）。
+ * 这里此前画了一块 56px 的「卡片头」——真实卡片根本没有，而漏画的分页块（约 66）
+ * 刚好把它抵消，所以整体高度一直是对的、内部却全是错位的。
+ */
 function HistorySkeleton() {
   return (
     <div className="page-skeleton page-skeleton--history" aria-hidden="true">
       <Tabs count={5} />
       <div className="sk-panel">
-        <PanelHead height={56} />
+        <BulkBar />
         <Table rows={10} headH={43} rowH={55} />
+        <div className="sk-pagination" aria-hidden="true">
+          <div className="sk-pagination__item" />
+          <div className="sk-pagination__item" />
+          <div className="sk-pagination__item" />
+        </div>
       </div>
     </div>
   )

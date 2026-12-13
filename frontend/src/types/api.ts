@@ -473,6 +473,15 @@ export interface TaskListResponse {
   tasks: TaskSummary[]
 }
 
+/** 批量删除历史任务的结果：三类分开回显，便于提示「为什么少删了」。 */
+export interface TaskDeleteResult {
+  deleted: string[]
+  /** 运行中跳过的任务：需先取消再删 */
+  running: string[]
+  /** 不存在或不属于当前成员（不区分，避免探测他人任务） */
+  missing: string[]
+}
+
 /** Agent checkpoint 的结构化状态摘要。 */
 export interface TaskState {
   task_id: string

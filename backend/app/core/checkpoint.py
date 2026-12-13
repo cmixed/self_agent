@@ -10,6 +10,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from pathlib import Path
 
 import aiosqlite
@@ -59,6 +60,35 @@ class CheckpointStore:
         checkpoint = checkpoint_tuple.checkpoint or {}
         values = checkpoint.get("channel_values")
         return values if isinstance(values, dict) else {}
+
+    async def delete_threads(self, thread_ids: Sequence[str]) -> int:
+        """删除这些线程的全部 checkpoint（任务被删除后，短期记忆也应一起消失）。
+
+        LangGraph 的 SQLite saver 会按版本增删表（``checkpoints`` / ``writes`` /
+        ``checkpoint_blobs`` …），表结构不是我们的契约。这里改为从 ``sqlite_master``
+        里找出**所有带 ``thread_id`` 列的表**逐张删，升级 saver 也不需要改代码。
+        """
+        if self._connection is None or not thread_ids:
+            return 0
+        ids = list(dict.fromkeys(thread_ids))
+        marks = ",".join("?" * len(ids))
+        cursor = await self._connection.execute(
+            "SELECT name FROM sqlite_master WHERE type = 'table'"
+        )
+        tables = [row[0] for row in await cursor.fetchall()]
+        removed = 0
+        for table in tables:
+            columns = await (
+                await self._connection.execute(f'PRAGMA table_info("{table}")')
+            ).fetchall()
+            if not any(column[1] == "thread_id" for column in columns):
+                continue
+            result = await self._connection.execute(
+                f'DELETE FROM "{table}" WHERE thread_id IN ({marks})', ids
+            )
+            removed += max(result.rowcount, 0)
+        await self._connection.commit()
+        return removed
 
     async def close(self) -> None:
         if self._connection is not None:

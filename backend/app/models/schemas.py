@@ -592,6 +592,24 @@ class TaskListResponse(BaseModel):
     tasks: list[TaskSummaryOut] = Field(default_factory=list)
 
 
+class TaskDeleteRequest(BaseModel):
+    """批量删除任务：一次最多 200 条（历史页一次只加载 100 条，留出余量）。"""
+
+    task_ids: list[str] = Field(min_length=1, max_length=200)
+
+
+class TaskDeleteResponse(BaseModel):
+    """批量删除结果。
+
+    三类分开回显而不是「成功 N 条」：运行中的要提示先取消，别人的 / 已删的
+    要提示刷新，用户才知道为什么选中的条数与实际删除数不一致。
+    """
+
+    deleted: list[str] = Field(default_factory=list)
+    running: list[str] = Field(default_factory=list)
+    missing: list[str] = Field(default_factory=list)
+
+
 class TaskStateResponse(BaseModel):
     """Agent checkpoint 中的结构化状态摘要（不包含消息原文与推理过程）。"""
 

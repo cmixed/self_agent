@@ -43,6 +43,7 @@ import type {
   SkillResourceListResponse,
   TaskScope,
   TaskDepth,
+  TaskDeleteResult,
   TaskDetail,
   TaskEmailResponse,
   TaskEvent,
@@ -169,6 +170,14 @@ export function listTasks(
   if (status) params.set('status', status)
   if (outputMode) params.set('output_mode', outputMode)
   return request<TaskListResponse>(`/tasks?${params.toString()}`)
+}
+
+/** 批量删除历史任务（硬删除）：运行中的任务会被后端跳过。 */
+export function deleteTasks(taskIds: string[]): Promise<TaskDeleteResult> {
+  return request<TaskDeleteResult>(`/tasks/delete`, {
+    method: 'POST',
+    body: JSON.stringify({ task_ids: taskIds }),
+  })
 }
 
 export function getTask(taskId: string): Promise<TaskDetail> {
