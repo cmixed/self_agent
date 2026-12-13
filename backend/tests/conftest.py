@@ -62,6 +62,8 @@ def _isolate_settings(
     monkeypatch.setenv("SETTINGS_PATH", str(tmp_path / "settings.json"))
     # 技能目录（文件制）：必须隔离，避免读写仓库内真实 data/skills/
     monkeypatch.setenv("SKILLS_DIR", str(tmp_path / "skills"))
+    # 成员头像按文件存：同样不能落到仓库内 data/avatars/
+    monkeypatch.setenv("AVATARS_DIR", str(tmp_path / "avatars"))
 
     get_settings.cache_clear()
     reset_caches()

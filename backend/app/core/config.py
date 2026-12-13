@@ -191,6 +191,8 @@ class Settings(BaseSettings):
     chroma_dir: Path = _REPO_ROOT / "data" / "chroma"
     chroma_collection: str = "personal_kb"
     documents_dir: Path = _REPO_ROOT / "data" / "documents"
+    # 成员头像：按 user_id 存文件，库里只记文件名（见 services/avatar_service.py）
+    avatars_dir: Path = _REPO_ROOT / "data" / "avatars"
 
     @property
     def cors_origin_list(self) -> list[str]:

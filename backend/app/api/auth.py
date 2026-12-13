@@ -35,6 +35,7 @@ def to_member(user: UserRecord) -> MemberOut:
         status=user.status,
         created_at=user.created_at,
         last_login_at=user.last_login_at,
+        avatar=user.avatar,
     )
 
 

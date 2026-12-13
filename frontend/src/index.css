@@ -1587,6 +1587,23 @@ html[data-theme='dark'] body {
 }
 
 /* --- 设置页（设置项 / 记忆摘要） ------------------------------------------ */
+/* 个人资料头部：头像 + 上传动作 + 说明。横向一行，说明跟在按钮下方，
+   避免「按钮一段、说明又一段」把卡片切成三块。 */
+.profile-head {
+  display: flex;
+  align-items: center;
+  gap: var(--ws-space-4);
+}
+.profile-head__avatar {
+  flex: none;
+}
+.profile-head__meta {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ws-space-2);
+  min-width: 0;
+}
+
 .settings-row {
   display: flex;
   align-items: flex-start;

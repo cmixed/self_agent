@@ -28,7 +28,9 @@ CREATE TABLE IF NOT EXISTS users (
     password_hash TEXT,
     role          TEXT NOT NULL DEFAULT 'member',
     status        TEXT NOT NULL DEFAULT 'active',
-    last_login_at TEXT
+    last_login_at TEXT,
+    -- 头像文件名（见 data/avatars/）；旧库由 MIGRATIONS 补列
+    avatar        TEXT
 );
 
 -- 登录令牌：只存 sha256 摘要，退出/改密/停用时删除
@@ -359,6 +361,9 @@ MIGRATIONS: tuple[tuple[str, str, str], ...] = (
     ("users", "role", "ALTER TABLE users ADD COLUMN role TEXT NOT NULL DEFAULT 'member'"),
     ("users", "status", "ALTER TABLE users ADD COLUMN status TEXT NOT NULL DEFAULT 'active'"),
     ("users", "last_login_at", "ALTER TABLE users ADD COLUMN last_login_at TEXT"),
+    # 头像文件名（data/avatars/<name>）；NULL = 没上传过。
+    # 存文件名而不是布尔值：换头像时换名，前端缓存按名字失效，不需要额外的版本号列。
+    ("users", "avatar", "ALTER TABLE users ADD COLUMN avatar TEXT"),
 )
 
 # 一次性回填：把明显指向 Ollama 的既有配置标成原生协议（否则它们的"关闭思考"

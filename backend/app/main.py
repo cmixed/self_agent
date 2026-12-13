@@ -31,6 +31,7 @@ from app.api import (
     members,
     memory,
     presets,
+    profile,
     providers,
     providers_crud,
     public,
@@ -194,6 +195,7 @@ def create_app() -> FastAPI:
     app.include_router(health.router)
     app.include_router(auth.router)
     app.include_router(members.router)
+    app.include_router(profile.router)
     app.include_router(api_keys.router)
     app.include_router(mcp_tokens.router)
     app.include_router(public.router)

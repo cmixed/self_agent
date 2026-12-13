@@ -41,6 +41,7 @@ import PermissionMatrixPanel from '../components/PermissionMatrixPanel'
 import PageContainer from '../components/PageContainer'
 import PageTabs from '../components/PageTabs'
 import ShareGraph from '../components/ShareGraph'
+import UserAvatar from '../components/UserAvatar'
 import { usePageRefresh } from '../hooks/usePageRefresh'
 import {
   addGroupMember,
@@ -441,12 +442,18 @@ export default function TeamPage() {
       title: '成员',
       dataIndex: 'display_name',
       render: (_value, record) => (
-        <Space direction="vertical" size={0}>
-          <Space size={6}>
-            <Typography.Text strong>{record.display_name}</Typography.Text>
-            {record.user_id === me?.user_id ? <Tag color="green">我</Tag> : null}
+        <Space size={10} align="center">
+          <UserAvatar user={record} size={32} />
+          <Space direction="vertical" size={0}>
+            <Space size={6}>
+              <Typography.Text strong>{record.display_name}</Typography.Text>
+              {record.user_id === me?.user_id ? <Tag color="green">我</Tag> : null}
+            </Space>
+            {/* 用户名与 uid 都列出来：改名后仍能在列表里对上是哪个人 */}
+            <Typography.Text type="secondary">
+              {record.username ?? '—'} · {record.user_id}
+            </Typography.Text>
           </Space>
-          <Typography.Text type="secondary">{record.username ?? '—'}</Typography.Text>
         </Space>
       ),
     },

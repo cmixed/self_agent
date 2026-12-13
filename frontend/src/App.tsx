@@ -15,17 +15,7 @@ import {
   TeamOutlined,
   LogoutOutlined,
 } from '@ant-design/icons'
-import {
-  App as AntApp,
-  Avatar,
-  Badge,
-  Button,
-  ConfigProvider,
-  Drawer,
-  Layout,
-  Menu,
-  Tooltip,
-} from 'antd'
+import { App as AntApp, Badge, Button, ConfigProvider, Drawer, Layout, Menu, Tooltip } from 'antd'
 import type { MenuProps } from 'antd'
 import zhCN from 'antd/locale/zh_CN'
 import type { ReactNode } from 'react'
@@ -46,6 +36,7 @@ import ErrorBoundary from './components/ErrorBoundary'
 import { PageActivity } from './components/PageActivity'
 import PageSkeleton from './components/PageSkeleton'
 import PageSwitcher from './components/PageSwitcher'
+import UserAvatar from './components/UserAvatar'
 import { PageSearchBar, PageSearchProvider, usePageSearch } from './components/PageSearch'
 import QuickSearch from './components/QuickSearch'
 import ShortcutHelp from './components/ShortcutHelp'
@@ -333,6 +324,15 @@ function AppShell({
   }, [running, runningTasks.length, finishedTasks.length])
   useReportBadge('workspace', workspaceBadge)
 
+  // 当前成员：侧栏头像与昵称、管理员入口都读它。
+  // 资料页改完后派发 app:refresh，这里从本地缓存同步一次（不额外请求 /me）。
+  const [currentUser, setCurrentUser] = useState(() => getCachedUser())
+  useEffect(() => {
+    const sync = () => setCurrentUser(getCachedUser())
+    window.addEventListener('app:refresh', sync)
+    return () => window.removeEventListener('app:refresh', sync)
+  }, [])
+
   // 团队待办徽标：由应用壳自己拉，不依赖团队页是否打开过。
   // 原来这个数字由团队页上报，用户从没进过团队页就永远看不到——徽标成了摆设。
   const [teamPending, setTeamPending] = useState({ shares: 0, members: 0 })
@@ -382,7 +382,7 @@ function AppShell({
   }, [reload])
 
   // 团队管理 / 接入与自动化都涉及凭证与越权：只对管理员开放入口（后端仍会二次校验）
-  const userRole = getCachedUser()?.role
+  const userRole = currentUser?.role
   const visiblePages = useMemo(
     () => PAGE_META.filter((item) => userRole === 'admin' || !ADMIN_ONLY_PAGES.includes(item.key)),
     [userRole],
@@ -525,13 +525,11 @@ function AppShell({
           </Tooltip>
         </div>
         <div className="sider-account">
-          <Avatar size={28} className="sider-account-avatar">
-            {(getCachedUser()?.display_name || '?').slice(0, 1).toUpperCase()}
-          </Avatar>
+          <UserAvatar user={currentUser} size={28} className="sider-account-avatar" />
           <div className="sider-account-meta">
-            <span className="sider-account-name">{getCachedUser()?.display_name || '成员'}</span>
+            <span className="sider-account-name">{currentUser?.display_name || '成员'}</span>
             <span className="sider-account-role">
-              {getCachedUser()?.role === 'admin' ? '管理员' : '成员'}
+              {currentUser?.role === 'admin' ? '管理员' : '成员'}
             </span>
           </div>
           <Tooltip title="刷新（状态与当前页数据）">

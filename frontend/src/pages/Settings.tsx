@@ -34,6 +34,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import ImportPreviewModal from '../components/ImportPreviewModal'
 import PageContainer from '../components/PageContainer'
 import PageTabs from '../components/PageTabs'
+import ProfileCard from '../components/ProfileCard'
 import { setCachedPresets } from '../hooks/usePresets'
 import {
   ApiError,
@@ -45,6 +46,7 @@ import {
   previewBackupImport,
 } from '../services/api'
 import { changePassword, getCachedUser } from '../services/auth'
+import type { Member } from '../services/auth'
 import { useTaskList } from '../state/taskRun'
 import { useShortcuts } from '../state/shortcuts'
 import { PAGE_MAX_WIDTHS } from '../theme/config'
@@ -130,7 +132,8 @@ export default function SettingsPage({
   const [section, setSection] = useState('appearance')
   const [pwdSaving, setPwdSaving] = useState(false)
   const [pwdForm] = Form.useForm<{ oldPassword: string; newPassword: string; confirm: string }>()
-  const me = getCachedUser()
+  // 当前成员放进 state：改昵称 / 头像后本页要立刻反映，不能只读一次缓存
+  const [me, setMe] = useState<Member | null>(() => getCachedUser())
 
   const refreshLibrary = useCallback(async () => {
     try {
@@ -560,6 +563,17 @@ export default function SettingsPage({
 
   const accountCards = (
     <>
+      <Card title="个人资料">
+        <ProfileCard
+          me={me}
+          onUpdated={(user) => {
+            setMe(user)
+            // 侧栏的昵称 / 头像读的是同一个缓存，通知外壳重渲染
+            window.dispatchEvent(new CustomEvent('app:refresh'))
+          }}
+        />
+      </Card>
+
       <Card
         title="账号信息"
         extra={
@@ -569,14 +583,17 @@ export default function SettingsPage({
         }
       >
         <SettingsRow
-          title="用户名"
-          description="登录使用的账号，创建后不可修改。"
-          control={<Text>{me?.username ?? '—'}</Text>}
+          title="用户 ID"
+          description="系统内部一律用这个 ID 认人；改昵称、改用户名都不会影响任务、共享与分组记录。"
+          control={
+            <Text code copyable={{ text: me?.user_id ?? '' }}>
+              {me?.user_id ?? '—'}
+            </Text>
+          }
         />
-        <SettingsRow title="显示名" control={<Text>{me?.display_name ?? '—'}</Text>} />
         <SettingsRow
           title="邮箱"
-          description="绑定后可用于自助重置密码。"
+          description="绑定后可用于自助重置密码，由管理员在成员管理里维护。"
           control={me?.email ? <Text>{me.email}</Text> : <Text type="secondary">未绑定</Text>}
         />
         <SettingsRow

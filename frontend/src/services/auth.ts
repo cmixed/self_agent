@@ -21,6 +21,8 @@ export interface Member {
   status: string
   created_at: string
   last_login_at: string | null
+  /** 头像文件名；null = 没上传过（界面回退到昵称首字） */
+  avatar?: string | null
 }
 
 export interface LoginResponse {
@@ -66,6 +68,16 @@ function persist(token: string, user: Member) {
   } catch {
     // localStorage 不可用（隐私模式）时退化为内存态：本次会话仍可用
   }
+}
+
+/**
+ * 覆盖当前登录用户的本地缓存。
+ *
+ * 改昵称 / 头像后外壳（侧栏、顶栏）要立刻变，而它读的是 localStorage 缓存；
+ * 重新拉一次 `/me` 也行，但会多一个往返，且期间界面会闪一下旧值。
+ */
+export function updateCachedUser(user: Member): void {
+  persist(getToken(), user)
 }
 
 export function clearSession() {
@@ -184,6 +196,39 @@ export async function confirmPasswordReset(
   if (!response.ok) {
     throw await toError(response)
   }
+}
+
+/** 自己改资料：昵称不需要密码；改登录名必须带 current_password。 */
+export async function updateProfile(payload: {
+  display_name?: string
+  username?: string
+  current_password?: string
+}): Promise<Member> {
+  const user = await requestJson<Member>('/profile', {
+    method: 'PATCH',
+    body: JSON.stringify(payload),
+  })
+  updateCachedUser(user)
+  return user
+}
+
+/** 上传头像（PNG / JPEG，≤2MB）。服务端按魔数校验，不看扩展名。 */
+export async function uploadAvatar(file: File): Promise<Member> {
+  const form = new FormData()
+  form.append('file', file)
+  const response = await authFetch(`${API_BASE}/profile/avatar`, { method: 'POST', body: form })
+  if (!response.ok) {
+    throw await toError(response)
+  }
+  const user = (await response.json()) as Member
+  updateCachedUser(user)
+  return user
+}
+
+export async function removeAvatar(): Promise<Member> {
+  const user = await requestJson<Member>('/profile/avatar', { method: 'DELETE' })
+  updateCachedUser(user)
+  return user
 }
 
 // ---------- 成员管理 ----------

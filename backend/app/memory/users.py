@@ -29,6 +29,8 @@ class UserRecord:
     status: str
     created_at: str
     last_login_at: str | None
+    # 头像文件名；None = 没上传过（前端回退到首字母）
+    avatar: str | None = None
 
     @property
     def is_admin(self) -> bool:
@@ -52,6 +54,7 @@ def _row_to_user(row: sqlite3.Row | None) -> UserRecord | None:
         status=str(row["status"] if "status" in keys else STATUS_ACTIVE),
         created_at=str(row["created_at"]),
         last_login_at=(row["last_login_at"] if "last_login_at" in keys else None),
+        avatar=(row["avatar"] if "avatar" in keys else None) or None,
     )
 
 
@@ -173,6 +176,12 @@ class UserRepository:
         params.append(user_id)
         with self._database.connect() as connection:
             connection.execute(f"UPDATE users SET {', '.join(fields)} WHERE user_id = ?", params)
+            connection.commit()
+
+    def set_avatar(self, user_id: str, avatar: str | None) -> None:
+        """写入 / 清空头像文件名。文件本身的删除由服务层负责。"""
+        with self._database.connect() as connection:
+            connection.execute("UPDATE users SET avatar = ? WHERE user_id = ?", (avatar, user_id))
             connection.commit()
 
     def set_role(self, user_id: str, role: str) -> None:

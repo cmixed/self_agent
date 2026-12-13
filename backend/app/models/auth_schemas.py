@@ -19,6 +19,9 @@ class MemberOut(BaseModel):
     status: str
     created_at: str
     last_login_at: str | None = None
+    # 头像文件名（非空即有头像）；前端用 `/api/profile/avatar/{user_id}` 取图，
+    # 文件名同时充当缓存键——换头像换名，旧缓存自然失效。
+    avatar: str | None = None
 
 
 class LoginResponse(BaseModel):
@@ -54,6 +57,17 @@ class CreateMemberRequest(BaseModel):
     email: str | None = None
     password: str
     role: str = "member"
+
+
+class UpdateProfileRequest(BaseModel):
+    """自己改自己的资料（昵称 / 用户名）。
+
+    改登录名是敏感操作，必须带当前密码；只改昵称时 `current_password` 可省略。
+    """
+
+    display_name: str | None = None
+    username: str | None = None
+    current_password: str | None = None
 
 
 class UpdateMemberRequest(BaseModel):

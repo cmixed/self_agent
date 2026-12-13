@@ -168,6 +168,73 @@ class AuthService:
         # 改密后踢掉其它设备的登录态
         self._repository.delete_tokens_for_user(user_id)
 
+    def update_self(
+        self,
+        user_id: str,
+        *,
+        display_name: str | None = None,
+        username: str | None = None,
+        current_password: str | None = None,
+    ) -> UserRecord:
+        """自己改自己的资料。
+
+        识别基准始终是 ``user_id``：改昵称、改登录名都不动主键，所以任务、共享、
+        分组里的引用不会断（它们存的是 user_id，不是名字）。
+
+        改登录名时必须带当前密码——会话被盗后不能直接把入口凭证改掉。
+        """
+        user = self._repository.get_by_id(user_id)
+        if user is None:
+            raise AuthError("成员不存在", code="not_found", status=404)
+
+        changed_username = False
+        resolved_username: str | None = None
+        if username is not None:
+            candidate = username.strip()
+            if not candidate:
+                raise AuthError("用户名不能为空", code="invalid_input", status=400)
+            if len(candidate) > 32:
+                raise AuthError("用户名最多 32 个字符", code="invalid_input", status=400)
+            if candidate.lower() != (user.username or "").lower():
+                stored = self._repository.get_password_hash(user_id)
+                if not verify_password((current_password or "").strip(), stored):
+                    raise AuthError(
+                        "修改用户名需要输入当前密码", code="invalid_credentials", status=400
+                    )
+                existing = self._repository.get_by_username(candidate)
+                if existing is not None and existing.user_id != user_id:
+                    raise AuthError("用户名已存在", code="username_taken", status=409)
+                changed_username = True
+                resolved_username = candidate
+
+        resolved_display = None
+        if display_name is not None:
+            candidate_name = display_name.strip()
+            if not candidate_name:
+                raise AuthError("昵称不能为空", code="invalid_input", status=400)
+            if len(candidate_name) > 32:
+                raise AuthError("昵称最多 32 个字符", code="invalid_input", status=400)
+            resolved_display = candidate_name
+
+        if changed_username:
+            self._repository.update_credentials(user_id, username=resolved_username)
+        if resolved_display is not None:
+            self._repository.update_profile(user_id, display_name=resolved_display)
+
+        refreshed = self._repository.get_by_id(user_id)
+        assert refreshed is not None
+        return refreshed
+
+    def set_avatar(self, user_id: str, avatar: str | None) -> UserRecord:
+        """只更新头像文件名；文件读写由 ``AvatarService`` 负责。"""
+        user = self._repository.get_by_id(user_id)
+        if user is None:
+            raise AuthError("成员不存在", code="not_found", status=404)
+        self._repository.set_avatar(user_id, avatar)
+        refreshed = self._repository.get_by_id(user_id)
+        assert refreshed is not None
+        return refreshed
+
     def reset_password_by_admin(self, user_id: str, new_password: str) -> None:
         try:
             self._repository.update_credentials(user_id, password_hash=hash_password(new_password))
