@@ -23,7 +23,7 @@ beforeEach(() => {
 
 function member(name: string) {
   return {
-    user_id: 'local-user',
+    user_id: 'u1testuser',
     username: name,
     display_name: name,
     email: null,

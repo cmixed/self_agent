@@ -334,7 +334,7 @@ def _client() -> TestClient:
 def test_memory_api_full_flow() -> None:
     with _client() as client:
         assert client.get("/api/memory").json() == {
-            "user_id": "local-user",
+            "user_id": "u1testuser",
             "preferences": {},
             "memories": [],
         }

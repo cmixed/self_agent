@@ -234,7 +234,7 @@ async def test_observe_synthesizes_terminal_event_from_database(tmp_path: Path) 
     database = SqliteDatabase(tmp_path / "app.db")
     database.initialize()
     repository = TaskRepository(database)
-    await repository.start_run(task_id="old", user_id="local-user", query="写综述")
+    await repository.start_run(task_id="old", user_id="u1testuser", query="写综述")
     await repository.finish_run(
         task_id="old", result={"status": "completed", "final_answer": "落库正文"}
     )
@@ -255,7 +255,7 @@ async def test_observe_synthesizes_cancelled_event_from_database(tmp_path: Path)
     database = SqliteDatabase(tmp_path / "app.db")
     database.initialize()
     repository = TaskRepository(database)
-    await repository.start_run(task_id="gone", user_id="local-user", query="写综述")
+    await repository.start_run(task_id="gone", user_id="u1testuser", query="写综述")
     await repository.cancel_run(task_id="gone")
 
     app = create_app()
@@ -348,8 +348,8 @@ async def test_list_tasks_filters_running_and_exposes_stage(tmp_path: Path) -> N
     database = SqliteDatabase(tmp_path / "app.db")
     database.initialize()
     repository = TaskRepository(database)
-    await repository.start_run(task_id="busy", user_id="local-user", query="写综述")
-    await repository.start_run(task_id="old", user_id="local-user", query="旧任务")
+    await repository.start_run(task_id="busy", user_id="u1testuser", query="写综述")
+    await repository.start_run(task_id="old", user_id="u1testuser", query="旧任务")
     await repository.finish_run(task_id="old", result={"status": "completed"})
 
     registry = TaskRegistry()

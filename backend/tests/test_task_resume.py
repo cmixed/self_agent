@@ -90,7 +90,7 @@ async def test_resume_continues_without_redoing_finished_chapters(tmp_path) -> N
         repository=TaskRepository(database),
         max_retries=0,
     )
-    events2 = [event async for event in service2.resume(task_id, user_id="local-user")]
+    events2 = [event async for event in service2.resume(task_id, user_id="u1testuser")]
 
     names = [event["event"] for event in events2]
     assert names[0] == "task_resumed"
@@ -242,7 +242,7 @@ async def test_resume_endpoint_rejects_when_not_resumable() -> None:
 
     with TestClient(create_app()) as client:
         repository = build_task_repository()
-        await repository.start_run(task_id="task-no-cp", user_id="local-user", query="写综述")
+        await repository.start_run(task_id="task-no-cp", user_id="u1testuser", query="写综述")
         await repository.fail_run(task_id="task-no-cp", error_type="llm_error")
 
         detail = client.get("/api/tasks/task-no-cp").json()

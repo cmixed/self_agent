@@ -561,7 +561,7 @@ def test_rerun_verbatim_reuses_previous_document() -> None:
 
     record = TaskRecord(
         task_id="task-old",
-        user_id="local-user",
+        user_id="u1testuser",
         query="输出原文",
         status="completed",
         created_at="2026-01-01T00:00:00",

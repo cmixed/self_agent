@@ -55,8 +55,12 @@ class Settings(BaseSettings):
     log_level: str = "INFO"
     # 逗号分隔的前端来源，用于 CORS
     cors_origins: str = "http://localhost:5173,http://127.0.0.1:5173"
-    # 旧版单用户默认 id；团队版仍用它承载首个管理员，历史数据不丢
-    default_user_id: str = "local-user"
+    # 旧版单用户默认 id 的「锚点」，只有两个用途：
+    # 1) 升级旧库时按它找回原有那行用户并就地改成管理员；
+    # 2) ``allow_header_user`` 打开（测试 / 单机排障）且未带 X-User-Id 时的默认身份。
+    # 它**不再**是新用户的 id——uid 由 new_user_id() 生成，只含字母与数字
+    # （形如 u3f9a1c7d2e0b）。留空表示不锚定：新库直接生成，旧的单用户行也不特殊对待。
+    default_user_id: str = ""
 
     # --- 团队版：成员与登录 ---
     # 是否接受 X-User-Id 请求头直接指定身份。

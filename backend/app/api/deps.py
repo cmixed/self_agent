@@ -410,20 +410,33 @@ def get_current_user(
         )
 
     # 例外路径：仅在 allow_header_user=True 时可达（测试 / 单机排障）
-    candidate = (x_user_id or "").strip() or settings.default_user_id
-    existing = build_user_repository().get_by_id(candidate)
-    if existing is not None:
-        return existing
-    return UserRecord(
-        user_id=candidate,
-        username=None,
-        display_name=candidate,
-        email=None,
-        role=ROLE_ADMIN if candidate == settings.default_user_id else "member",
-        status=STATUS_ACTIVE,
-        created_at="",
-        last_login_at=None,
-    )
+    candidate = (x_user_id or "").strip() or settings.default_user_id.strip()
+    repository = build_user_repository()
+    if candidate:
+        existing = repository.get_by_id(candidate)
+        if existing is not None:
+            return existing
+        return UserRecord(
+            user_id=candidate,
+            username=None,
+            display_name=candidate,
+            email=None,
+            role=ROLE_ADMIN if candidate == settings.default_user_id else "member",
+            status=STATUS_ACTIVE,
+            created_at="",
+            last_login_at=None,
+        )
+
+    # 没配锚点（DEFAULT_USER_ID 留空）时按「首个可用管理员」处理：
+    # 单机排障本来就只有一个身份，没必要再造一个字面量 uid。
+    admin = next((user for user in repository.list_all() if user.is_admin and user.is_active), None)
+    if admin is None:
+        raise HTTPException(
+            status_code=401,
+            detail="请先登录",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+    return admin
 
 
 def require_admin(user: UserRecord = Depends(get_current_user)) -> UserRecord:

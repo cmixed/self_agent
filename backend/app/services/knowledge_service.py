@@ -26,7 +26,7 @@ from app.memory.knowledge import (
     KnowledgeRepository,
     ShareRecord,
 )
-from app.memory.users import UserRecord, UserRepository
+from app.memory.users import UNATTRIBUTED_USER_ID, UserRecord, UserRepository
 from app.services.access import (
     ALL,
     NONE,
@@ -150,7 +150,7 @@ class KnowledgeService:
 
     def _first_admin_id(self) -> str:
         admins = [user for user in self._users.list_all() if user.is_admin]
-        return admins[0].user_id if admins else "local-user"
+        return admins[0].user_id if admins else UNATTRIBUTED_USER_ID
 
     async def _migrate_legacy_documents(self) -> None:
         """旧文档没有 kb_id：team 归入团队库，private 归入上传者的个人库。

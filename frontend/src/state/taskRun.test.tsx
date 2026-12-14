@@ -627,7 +627,7 @@ describe('TaskRunProvider 刷新恢复与多任务', () => {
     )
     mocks.getTask.mockResolvedValue({
       ...runningTask('B', { query: '另一个任务' }),
-      user_id: 'local-user',
+      user_id: 'u1testuser',
       plan: null,
       outline: [],
       step_results: [],

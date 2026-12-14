@@ -6,6 +6,7 @@
 
 from __future__ import annotations
 
+import re
 import sqlite3
 import uuid
 from dataclasses import dataclass
@@ -58,8 +59,25 @@ def _row_to_user(row: sqlite3.Row | None) -> UserRecord | None:
     )
 
 
+# uid 只允许字母与数字：它会出现在接口 URL、日志、头像文件名与运维脚本里，
+# 连字符/下划线/空白都容易在复制粘贴与命令行里被误读或截断。
+USER_ID_PATTERN = re.compile(r"^[A-Za-z0-9]{8,32}$")
+
+
+def is_valid_user_id(value: str) -> bool:
+    """uid 形状校验：字母 + 数字，8–32 位。"""
+    return bool(USER_ID_PATTERN.fullmatch(value or ""))
+
+
 def new_user_id() -> str:
-    return f"u-{uuid.uuid4().hex[:12]}"
+    """生成 uid：``u`` + 12 位十六进制，例如 ``u3f9a1c7d2e0b``。"""
+    return f"u{uuid.uuid4().hex[:12]}"
+
+
+# 服务层没有调用者身份时（内部脚本、单元测试）落库的占位 uid。
+# 必须与 ``new_user_id()`` 同一形状：它会写进 users 表并参与 uid 规整，
+# 带连字符的旧占位值（``local-user``）已经被历史迁移改写过了。
+UNATTRIBUTED_USER_ID = "usystem000000"
 
 
 @dataclass(frozen=True)

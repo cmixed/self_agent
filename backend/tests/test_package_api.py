@@ -137,7 +137,7 @@ def test_memory_import_export_api(tmp_path) -> None:
     database = _database(tmp_path)
     memory = MemoryService(MemoryRepository(database))
     package_service = MemoryPackageService(memory)
-    asyncio.run(memory.set_preference("local-user", "style", "学术严谨"))
+    asyncio.run(memory.set_preference("u1testuser", "style", "学术严谨"))
 
     app = create_app()
     app.dependency_overrides[get_memory_service] = lambda: memory

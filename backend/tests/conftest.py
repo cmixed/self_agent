@@ -52,6 +52,9 @@ def _isolate_settings(
     # 测试沿用 X-User-Id 头指定身份（免去为每个用例签发令牌）；
     # 生产默认关闭，见 Settings.allow_header_user。
     monkeypatch.setenv("ALLOW_HEADER_USER", "true")
+    # 固定默认成员 id，让 bootstrap 出来的管理员与「不带 X-User-Id 的请求」是同一个人。
+    # 值必须符合 uid 规则（字母 + 数字）：带连字符或空值都会让断言漂移。
+    monkeypatch.setenv("DEFAULT_USER_ID", "u1testuser")
     # 单元测试默认不自动提取长期记忆：避免任何用例在后台访问真实模型。
     # 需要验证提取的用例在测试体内重新打开并清理 settings 缓存。
     monkeypatch.setenv("MEMORY_AUTO_EXTRACT", "false")

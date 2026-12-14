@@ -206,7 +206,7 @@ def test_create_task_is_persisted_and_queryable() -> None:
     assert body["task_id"] == task_id
     assert body["status"] == "completed"
     assert body["query"] == "写一篇 RAG 综述"
-    assert body["user_id"] == "local-user"
+    assert body["user_id"] == "u1testuser"
     assert body["created_at"]
     assert body["finished_at"]
     assert body["final_answer"] == created.json()["final_answer"]
@@ -252,7 +252,7 @@ def test_stored_preferences_are_injected_into_task() -> None:
     """SQLite 中的长期偏好会并入任务的 user_preferences（请求可覆盖）。"""
     provider = _provider()
     with make_client(provider) as client:
-        asyncio.run(build_memory_repository().set_preference("local-user", "style", "学术严谨"))
+        asyncio.run(build_memory_repository().set_preference("u1testuser", "style", "学术严谨"))
         created = client.post(
             "/api/tasks",
             json={"query": "写一篇 RAG 综述", "user_preferences": {"format": "Markdown"}},
@@ -410,7 +410,7 @@ def test_detail_includes_attempt_history(tmp_path) -> None:
         repository = build_task_repository()
 
         async def _seed() -> None:
-            await repository.start_run(task_id="t-attempts", user_id="local-user", query="写综述")
+            await repository.start_run(task_id="t-attempts", user_id="u1testuser", query="写综述")
             await repository.fail_run(task_id="t-attempts", error_type="llm_quota_exhausted")
             await repository.resume_run(task_id="t-attempts")
             await repository.finish_run(

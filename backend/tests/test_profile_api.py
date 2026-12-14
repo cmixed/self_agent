@@ -44,7 +44,7 @@ def test_改昵称不需要密码(avatar_dir: Path) -> None:
         assert response.status_code == 200
         assert response.json()["display_name"] == "新昵称"
         # 主键不变：识别基准始终是 user_id
-        assert response.json()["user_id"] == "local-user"
+        assert response.json()["user_id"] == "u1testuser"
 
 
 def test_改登录名必须带当前密码(avatar_dir: Path) -> None:
@@ -105,7 +105,7 @@ def test_上传头像_返回文件名并可取回(avatar_dir: Path) -> None:
         name = response.json()["avatar"]
         assert name and name.endswith(".png")
 
-        fetched = client.get("/api/profile/avatar/local-user", headers=headers)
+        fetched = client.get("/api/profile/avatar/u1testuser", headers=headers)
         assert fetched.status_code == 200
         assert fetched.headers["content-type"] == "image/png"
         assert fetched.content == PNG_BYTES
@@ -177,11 +177,11 @@ def test_删除头像后读取返回_404(avatar_dir: Path) -> None:
         removed = client.delete("/api/profile/avatar", headers=headers)
         assert removed.status_code == 200
         assert removed.json()["avatar"] is None
-        assert client.get("/api/profile/avatar/local-user", headers=headers).status_code == 404
+        assert client.get("/api/profile/avatar/u1testuser", headers=headers).status_code == 404
 
 
 def test_读头像需要登录(avatar_dir: Path, monkeypatch) -> None:
     # 测试环境默认放开 X-User-Id 头（见 conftest），这里显式关掉才能验证真实部署下的 401
     monkeypatch.setenv("ALLOW_HEADER_USER", "false")
     with TestClient(create_app()) as client:
-        assert client.get("/api/profile/avatar/local-user").status_code == 401
+        assert client.get("/api/profile/avatar/u1testuser").status_code == 401

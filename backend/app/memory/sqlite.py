@@ -11,6 +11,8 @@
 
 from __future__ import annotations
 
+import hashlib
+import re
 import sqlite3
 from collections.abc import Iterator
 from contextlib import contextmanager
@@ -372,6 +374,88 @@ _BACKFILL_OLLAMA_FLAVOR = (
     "UPDATE llm_providers SET flavor = 'ollama' WHERE flavor = 'openai' AND base_url LIKE '%11434%'"
 )
 
+# uid 只允许字母与数字（见 app/memory/users.py）。旧库里有两类不合规值：
+# ``u-<hex>``（旧生成规则带连字符）与 ``local-user``（团队版之前的单用户默认 id）。
+# 下面这张表列出**所有引用成员身份**的列，改名时逐列同步，避免留下指向旧 id 的孤儿行。
+# 第三项是附加条件（如 kb_shares.subject_id 只有 subject_type='user' 时才是 uid）。
+USER_ID_REFERENCES: tuple[tuple[str, str, str], ...] = (
+    ("auth_tokens", "user_id", ""),
+    ("api_keys", "user_id", ""),
+    ("password_reset_codes", "user_id", ""),
+    ("user_preferences", "user_id", ""),
+    ("tasks", "user_id", ""),
+    ("memories", "user_id", ""),
+    ("knowledge_bases", "owner_id", ""),
+    ("collections", "owner_id", ""),
+    ("team_groups", "created_by", ""),
+    ("team_group_members", "user_id", ""),
+    ("team_group_members", "added_by", "added_by <> ''"),
+    ("kb_shares", "subject_id", "subject_type = 'user'"),
+    ("kb_shares", "requested_by", ""),
+    ("kb_shares", "decided_by", "decided_by IS NOT NULL"),
+    ("mcp_tokens", "user_id", ""),
+    ("op_proposals", "actor_id", ""),
+    ("op_proposals", "decided_by", "decided_by IS NOT NULL"),
+)
+
+_USER_ID_RE = re.compile(r"^[A-Za-z0-9]{8,32}$")
+_LEGACY_UUID_RE = re.compile(r"^u-([0-9a-fA-F]{6,32})$")
+# 只知道形状无法判断对错的遗留字面量，逐个列出。迁移只处理「确定的旧格式」，
+# 不按形状反推：测试与排障会临时用 X-User-Id: bob 这类短 id，它们不是历史遗留，
+# 一改名请求就对不上账。
+LEGACY_USER_IDS: frozenset[str] = frozenset({"local-user"})
+
+
+def is_legacy_user_id(value: str) -> bool:
+    """是否属于确认过的历史遗留 id（旧生成规则或已知字面量）。"""
+    return bool(_LEGACY_UUID_RE.fullmatch(value)) or value in LEGACY_USER_IDS
+
+
+def _derive_user_id(legacy: str, taken: set[str]) -> str:
+    """旧 id → 合规 uid。
+
+    ``u-<hex>`` 保留原随机段（日志、备份、对外沟通都对得上），只去掉连字符；
+    其余（如 ``local-user``）按 sha256 前缀派生，同一个旧 id 每次派生结果一致，
+    多份备份各自迁移也能得到同一个新 id。
+    """
+    matched = _LEGACY_UUID_RE.fullmatch(legacy)
+    base = (
+        f"u{matched.group(1).lower()}"
+        if matched
+        else f"u{hashlib.sha256(legacy.encode()).hexdigest()[:12]}"
+    )
+    candidate = base
+    suffix = 1
+    while candidate in taken:
+        candidate = f"{base}{suffix}"
+        suffix += 1
+    return candidate
+
+
+def _normalize_user_ids(connection: sqlite3.Connection) -> dict[str, str]:
+    """把历史遗留的 uid 就地改成「字母 + 数字」，并同步所有引用列。
+
+    幂等：改完的 id 一定匹配 ``^[A-Za-z0-9]{8,32}$``，再跑一次没有可改的行。
+    单事务完成，不会出现「users 改了、tasks 还指向旧 id」的半截状态。
+    """
+    rows = connection.execute("SELECT user_id FROM users").fetchall()
+    existing = {str(row["user_id"]) for row in rows}
+    taken = {value for value in existing if _USER_ID_RE.fullmatch(value)}
+    mapping = {old: _derive_user_id(old, taken) for old in existing if is_legacy_user_id(old)}
+    if not mapping:
+        return {}
+
+    for old, new in mapping.items():
+        connection.execute("UPDATE users SET user_id = ? WHERE user_id = ?", (new, old))
+        for table, column, condition in USER_ID_REFERENCES:
+            where = f'"{column}" = ?' + (f" AND {condition}" if condition else "")
+            connection.execute(
+                f'UPDATE "{table}" SET "{column}" = ? WHERE {where}',
+                (new, old),
+            )
+    connection.commit()
+    return mapping
+
 
 class SqliteDatabase:
     """极简 SQLite 封装：每次操作使用独立连接（个人知识库场景足够）。"""
@@ -395,6 +479,20 @@ class SqliteDatabase:
                 "ON task_runs(task_id, attempt_no DESC)"
             )
             connection.commit()
+
+    def normalize_user_ids(self) -> dict[str, str]:
+        """把历史遗留的 uid 改成「字母 + 数字」格式，返回改名映射。
+
+        只处理确认过的旧格式（``u-<hex>`` 与 ``LEGACY_USER_IDS``），不按形状
+        去猜：形状不合规但来路不明的 id 一律不动。
+
+        **必须在认证 bootstrap 之后调用**：bootstrap 靠 ``settings.default_user_id``
+        找回旧库里的默认用户并就地升级为管理员，先改名会让它找不到那行，
+        从而新建第二个管理员、把历史数据留在无人可登录的账号下。
+        调用点见 ``app/main.py`` 的 lifespan。
+        """
+        with self.connect() as connection:
+            return _normalize_user_ids(connection)
 
     @staticmethod
     def _migrate(connection: sqlite3.Connection) -> None:

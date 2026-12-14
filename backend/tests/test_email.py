@@ -174,7 +174,7 @@ def _seed_task(task_id: str, *, status: str = "completed", answer: str = "# 结�
     repository = build_task_repository()
 
     async def _run() -> None:
-        await repository.start_run(task_id=task_id, user_id="local-user", query="写一篇综述")
+        await repository.start_run(task_id=task_id, user_id="u1testuser", query="写一篇综述")
         if status == "completed":
             await repository.finish_run(
                 task_id=task_id,

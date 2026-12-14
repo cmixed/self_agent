@@ -4,7 +4,8 @@
 - 账号 = 用户名（或邮箱）+ 口令；口令只存 PBKDF2 散列。
 - 登录令牌不落明文：库里只存 sha256 摘要，退出即删除。
 - 重置密码走邮箱验证码：一次性、10 分钟有效、错误 5 次作废。
-- 首次启动自动创建管理员，并**沿用旧默认用户 id**，使历史任务与记忆不丢失。
+- 首次启动自动创建管理员：新库直接生成 uid（``u`` + 12 位十六进制）；
+  旧库里的默认用户（``DEFAULT_USER_ID``）会被就地升级为首个管理员，历史数据不丢。
 """
 
 from __future__ import annotations
@@ -23,6 +24,8 @@ from app.memory.users import (
     STATUS_DISABLED,
     UserRecord,
     UserRepository,
+    is_valid_user_id,
+    new_user_id,
 )
 
 
@@ -60,8 +63,9 @@ class AuthService:
     def bootstrap(self) -> UserRecord:
         """确保至少有一个管理员。
 
-        旧库里的默认用户（``settings.default_user_id``，通常为 ``local-user``）
+        旧库里的默认用户（``settings.default_user_id``，如 ``local-user``）
         会被**就地升级**为管理员，这样历史任务、记忆、预设都不与新账号割裂。
+        新库则不沿用这个字面量：uid 一律由 ``new_user_id()`` 生成（字母 + 数字）。
         """
         admins = [user for user in self._repository.list_all() if user.is_admin and user.is_active]
         if admins:
@@ -73,7 +77,8 @@ class AuthService:
         password_hash = hash_password(password)
         now = utc_now()
 
-        legacy = self._repository.get_by_id(self._settings.default_user_id)
+        anchor = self._settings.default_user_id.strip()
+        legacy = self._repository.get_by_id(anchor) if anchor else None
         if legacy is not None:
             self._repository.update_credentials(
                 legacy.user_id, username=username, password_hash=password_hash
@@ -89,13 +94,16 @@ class AuthService:
             assert upgraded is not None
             return upgraded
 
+        # 锚点显式配置且形状合规时按它建（Docker / 单机部署可指定固定 uid）；
+        # 留空或仍残留旧值（如 local-user）则生成新 id，避免把历史字面量带进新库。
+        user_id = anchor if is_valid_user_id(anchor) else new_user_id()
         return self._repository.create(
             username=username,
             display_name=username,
             email=email,
             password_hash=password_hash,
             role=ROLE_ADMIN,
-            user_id=self._settings.default_user_id,
+            user_id=user_id,
             created_at=now,
         )
 

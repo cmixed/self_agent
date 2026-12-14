@@ -35,6 +35,7 @@ from app.llm.base import LLMError, LLMProvider
 from app.llm.streaming import TokenSink, capture_tokens
 from app.llm.usage import UsageCollector, UsageTrackingProvider, collect_usage
 from app.memory.repository import TaskRepository
+from app.memory.users import UNATTRIBUTED_USER_ID
 from app.models.state import (
     AgentState,
     RetrievalMode,
@@ -652,7 +653,7 @@ class TaskService:
             return
         await self._repository.start_run(
             task_id=run_id,
-            user_id=user_id or "local-user",
+            user_id=user_id or UNATTRIBUTED_USER_ID,
             query=query,
             output_mode=output_mode,
         )

@@ -136,7 +136,7 @@ def test_注销成员会清理个人数据并把资产转给管理员(avatar_dir
 
         assert response.status_code == 200, response.text
         body = response.json()
-        assert body["successor_id"] == "local-user"
+        assert body["successor_id"] == "u1testuser"
         assert body["deleted"]["tasks"] == 1
         assert body["deleted"]["memories"] == 1
         assert body["deleted"]["api_keys"] == 1
@@ -174,9 +174,9 @@ def test_注销成员会清理个人数据并把资产转给管理员(avatar_dir
             group = connection.execute(
                 "SELECT created_by FROM team_groups WHERE group_id = 'grp-bob'"
             ).fetchone()
-        assert kb["owner_id"] == "local-user"
-        assert collection["owner_id"] == "local-user"
-        assert group["created_by"] == "local-user"
+        assert kb["owner_id"] == "u1testuser"
+        assert collection["owner_id"] == "u1testuser"
+        assert group["created_by"] == "u1testuser"
 
         # 头像文件不能留在磁盘上
         assert not (avatar_dir / avatar_name).exists()

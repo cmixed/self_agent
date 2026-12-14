@@ -95,6 +95,18 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
         )
     except Exception as exc:  # pragma: no cover - 初始化失败不应阻塞启动
         logger.warning(f"管理员初始化失败：{exc}", extra={"event": "auth_bootstrap_failed"})
+    # uid 规整：把旧库里的 ``u-xxxx`` / ``local-user`` 改成「字母 + 数字」，并同步
+    # 所有引用列。**必须排在 bootstrap 之后**——bootstrap 靠 default_user_id 找回
+    # 旧默认用户并就地升级，先改名会让它找不到那行、另建管理员、把数据留在孤儿账号下。
+    try:
+        renamed = await asyncio.to_thread(build_database().normalize_user_ids)
+        if renamed:
+            logger.info(
+                f"已规整 {len(renamed)} 个成员 id",
+                extra={"event": "user_ids_normalized", "status": "ok"},
+            )
+    except Exception as exc:  # pragma: no cover - 规整失败不应阻塞启动
+        logger.warning(f"成员 id 规整失败：{exc}", extra={"event": "user_ids_normalize_failed"})
     # 团队知识库就位 + 历史文档归位（旧文档没有 kb_id：team → 团队库，
     # private → 上传者的个人库），幂等；失败不阻塞启动，首次访问再报错
     try:
