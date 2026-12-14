@@ -237,7 +237,9 @@ Ollama 的 OpenAI 兼容层（/v1）不接受 think 字段，Qwen3 的 /no_think
 - `data/sqlite/app.db`：用户、偏好、任务记录与长期记忆
 - `data/documents/`、`data/chroma/`：上传的文档与向量库
 - `data/skills/`：技能目录（旧版 SQLite 技能表会在首次启动时迁移到这里并删除）
-- 无复杂用户系统（§31）：默认用户 `DEFAULT_USER_ID=local-user`，可用 `X-User-Id` 请求头覆盖
+- 单团队多成员，uid 只允许字母与数字（`^[A-Za-z0-9]{8,32}$`）；
+  `DEFAULT_USER_ID` 仅作升级旧库 / 单机排障的锚点、默认留空；
+  `X-User-Id` 请求头覆盖仅在 `ALLOW_HEADER_USER=true` 时生效（默认关闭）
 
 ### 性能约定
 

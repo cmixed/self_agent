@@ -771,3 +771,28 @@ passed（2 个 smoke 用例默认不跑），ruff / pyright 全绿；前端 174 
 6 张卡片（5 条生成 + 1 条原文，第 7 条在「更多」里）、原文卡片带提示标签；生成内容
 档 5 张、知识库原文档 2 张；在自动档点「输出知识库原文」后表单切到「知识库原文」；
 无 JS 报错。
+
+## 修复：成员 uid 收敛为「字母 + 数字」
+
+**变更**：`new_user_id()` 改为 `u` + 12 位十六进制（无连字符），新增
+`USER_ID_PATTERN` / `is_valid_user_id()` 作为唯一形状校验；`DEFAULT_USER_ID`
+降级为「锚点」（默认留空，新库不再沿用其字面量）；`SqliteDatabase.normalize_user_ids()`
+在认证 bootstrap 之后把旧库的 `u-<hex>` 与 `local-user` 就地改名，并同步 17 个
+引用列（单事务、幂等、派生确定）；服务层兜底身份改用 `UNATTRIBUTED_USER_ID`
+（`usystem000000`）；`/api/tasks` 等接口的 uid 校验统一走 `is_valid_user_id()`。
+
+**原因**：uid 会出现在接口 URL、日志、头像文件名与运维脚本里，`local-user` 与
+`u-3f9a…` 这类值在复制粘贴、双击选中、shell 里都容易被拆开或吞掉，抄错一次就是
+「查不到这个人」。迁移只处理**确认过的旧格式**（`u-<hex>` / `local-user`），
+不按「形状不合规就改」去扫——排障用的 `X-User-Id: bob` 一旦被改名，下次请求就
+对不上账。顺序上必须先 bootstrap 再改名：反过来 bootstrap 找不到旧默认用户，
+会另建管理员，历史数据留在没人能登录的账号下。
+
+**验证**：新增 `tests/test_user_id_format.py` 19 例（形状校验、bootstrap 不沿用
+旧字面量、17 个引用列全部跟随、`kb_shares` 非 user 主体不动、`u-<hex>` 只去连字符、
+幂等、派生确定性、先 bootstrap 后改名保持历史归属、非遗留短 id 不改名、占位 uid
+合规）；后端 757 passed（2 deselected），ruff / pyright 全绿；前端 184 passed，
+`check` / `build` 通过。真实库 `data/sqlite/app.db` 已就地迁移：9 名成员改名
+（`local-user` → `u3477cdab1575`，其余 8 个 `u-<hex>` 去连字符），5 条任务、
+9 个登录令牌的归属都随迁，头像文件名同步为 `u3477cdab1575-74ec80f2.jpg`，
+再跑一次规整返回空（幂等）。
