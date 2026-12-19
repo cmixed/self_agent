@@ -3,11 +3,14 @@ import { beforeEach, describe, expect, it, vi } from 'vite-plus/test'
 
 import {
   clearSession,
+  fetchAuthConfig,
   forgetAccount,
+  forgetAccountPassword,
   getAutoLogin,
   getToken,
   listSavedAccounts,
   login,
+  register,
   rememberAccount,
   setAutoLogin,
 } from './auth'
@@ -75,6 +78,58 @@ describe('已保存的账号', () => {
     forgetAccount('ALICE')
 
     expect(listSavedAccounts().map((item) => item.account)).toEqual(['bob'])
+  })
+
+  it('密码重置后只清掉保存的旧密码，账号顺序不变', () => {
+    rememberAccount('alice', { password: 'pw' })
+    rememberAccount('bob', { password: 'pw-bob' })
+    forgetAccountPassword('ALICE')
+
+    const accounts = listSavedAccounts()
+    expect(accounts.map((item) => item.account)).toEqual(['bob', 'alice'])
+    expect(accounts[0].password).toBe('pw-bob')
+    expect(accounts[1].password).toBeUndefined()
+  })
+})
+
+describe('注册与认证配置', () => {
+  it('注册成功后写入令牌与用户缓存', async () => {
+    const fetchMock = vi.fn(
+      async () =>
+        new Response(
+          JSON.stringify({ token: 'reg-tok', expires_at: '', user: member('zhangsan') }),
+          { status: 201 },
+        ),
+    )
+    vi.stubGlobal('fetch', fetchMock)
+
+    const result = await register({ username: 'zhangsan', password: 'password1' })
+
+    expect(result.user.username).toBe('zhangsan')
+    expect(localStorage.getItem(TOKEN_KEY)).toBe('reg-tok')
+    const [, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit]
+    expect(init.body).toBe(JSON.stringify({ username: 'zhangsan', password: 'password1' }))
+  })
+
+  it('读取认证能力开关', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(
+        async () =>
+          new Response(
+            JSON.stringify({
+              registration_enabled: false,
+              password_reset_enabled: true,
+              min_password_length: 8,
+            }),
+          ),
+      ),
+    )
+    expect(await fetchAuthConfig()).toEqual({
+      registration_enabled: false,
+      password_reset_enabled: true,
+      min_password_length: 8,
+    })
   })
 })
 

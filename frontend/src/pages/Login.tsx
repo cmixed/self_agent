@@ -1,17 +1,21 @@
 import { LockOutlined, MailOutlined, UserOutlined } from '@ant-design/icons'
-import { App, Button, Card, Checkbox, Form, Input, Tag, Tooltip, Typography } from 'antd'
-import { useState } from 'react'
+import { Alert, App, Button, Card, Checkbox, Form, Input, Segmented, Typography } from 'antd'
+import { useEffect, useMemo, useState } from 'react'
 
+import AccountPicker from '../components/AccountPicker'
 import {
   confirmPasswordReset,
+  fetchAuthConfig,
   forgetAccount,
+  forgetAccountPassword,
   getAutoLogin,
   listSavedAccounts,
   login,
+  register,
   rememberAccount,
   requestPasswordReset,
 } from '../services/auth'
-import type { SavedAccount } from '../services/auth'
+import type { AuthConfig, SavedAccount } from '../services/auth'
 import { APP_VERSION, BRAND_NAME } from '../theme/config'
 
 interface LoginValues {
@@ -23,6 +27,14 @@ interface LoginValues {
   autoLogin: boolean
 }
 
+interface RegisterValues {
+  username: string
+  display_name: string
+  email: string
+  password: string
+  confirm_password: string
+}
+
 interface ResetValues {
   account: string
   code: string
@@ -30,20 +42,59 @@ interface ResetValues {
   confirm_password: string
 }
 
-/** 登录页：账号密码登录；已保存的账号可一键回填或移除；忘记密码走邮箱验证码。 */
+type Mode = 'login' | 'register' | 'reset'
+
+/** 与后端默认冷却一致；真正剩余时间以后端 retry_after 为准 */
+const RESEND_COOLDOWN_SECONDS = 60
+
+/** 登录页：账号密码登录；已保存账号可上下键选择；支持自助注册与邮箱验证码找回。 */
 export default function LoginPage({ onSuccess }: { onSuccess: () => void }) {
   const { message } = App.useApp()
-  const [mode, setMode] = useState<'login' | 'reset'>('login')
+  const [mode, setMode] = useState<Mode>('login')
   const [submitting, setSubmitting] = useState(false)
+  const [sendingCode, setSendingCode] = useState(false)
   const [codeSent, setCodeSent] = useState(false)
   const [hint, setHint] = useState('')
-  const [resetForm] = Form.useForm<ResetValues>()
+  const [cooldown, setCooldown] = useState(0)
   const [form] = Form.useForm<LoginValues>()
+  const [registerForm] = Form.useForm<RegisterValues>()
+  const [resetForm] = Form.useForm<ResetValues>()
   const [accounts, setAccounts] = useState<SavedAccount[]>(() => listSavedAccounts())
+  const [authConfig, setAuthConfig] = useState<AuthConfig | null>(null)
   // 回填只做一次：用首次渲染时最近登录的那个账号，避免每输入一个字就被覆盖
   const [preferred] = useState(() => accounts[0])
   const autoLogin = Form.useWatch('autoLogin', form)
   const remember = Form.useWatch('remember', form)
+  const minPasswordLength = authConfig?.min_password_length ?? 8
+
+  useEffect(() => {
+    let alive = true
+    fetchAuthConfig()
+      .then((config) => {
+        if (alive) setAuthConfig(config)
+      })
+      .catch(() => {
+        // 读取失败时按默认（开放注册 / 可找回）展示，提交时由后端兜底
+      })
+    return () => {
+      alive = false
+    }
+  }, [])
+
+  useEffect(() => {
+    if (cooldown <= 0) return
+    const timer = window.setTimeout(() => setCooldown((value) => Math.max(0, value - 1)), 1000)
+    return () => window.clearTimeout(timer)
+  }, [cooldown])
+
+  const modeOptions = useMemo(() => {
+    const options: Array<{ label: string; value: Mode }> = [{ label: '登录', value: 'login' }]
+    if (authConfig?.registration_enabled !== false) {
+      options.push({ label: '注册', value: 'register' })
+    }
+    options.push({ label: '找回密码', value: 'reset' })
+    return options
+  }, [authConfig])
 
   const handleLogin = async (values: LoginValues) => {
     const account = values.account.trim()
@@ -76,7 +127,35 @@ export default function LoginPage({ onSuccess }: { onSuccess: () => void }) {
   const handleForgetAccount = (account: string) => {
     forgetAccount(account)
     setAccounts(listSavedAccounts())
+    if (form.getFieldValue('account') === account) {
+      form.setFieldsValue({ password: '', remember: false })
+    }
     message.success(`已移除已保存的账号「${account}」`)
+  }
+
+  const handleRegister = async (values: RegisterValues) => {
+    if (values.password !== values.confirm_password) {
+      message.warning('两次输入的密码不一致')
+      return
+    }
+    setSubmitting(true)
+    try {
+      const username = values.username.trim()
+      const result = await register({
+        username,
+        display_name: values.display_name.trim() || undefined,
+        email: values.email.trim() || undefined,
+        password: values.password,
+      })
+      rememberAccount(username, { user: result.user })
+      setAccounts(listSavedAccounts())
+      message.success('注册成功，已自动登录')
+      onSuccess()
+    } catch (error) {
+      message.error(error instanceof Error ? error.message : '注册失败')
+    } finally {
+      setSubmitting(false)
+    }
   }
 
   const handleSendCode = async () => {
@@ -85,16 +164,23 @@ export default function LoginPage({ onSuccess }: { onSuccess: () => void }) {
       message.warning('请先填写用户名或邮箱')
       return
     }
-    setSubmitting(true)
+    if (cooldown > 0) return
+    setSendingCode(true)
     try {
       const result = await requestPasswordReset(account)
-      setCodeSent(true)
       setHint(result.message)
-      message.success(result.message)
+      setCodeSent(true)
+      if (result.retry_after > 0) {
+        setCooldown(result.retry_after)
+        message.info(result.message)
+      } else {
+        setCooldown(RESEND_COOLDOWN_SECONDS)
+        message.success(result.message)
+      }
     } catch (error) {
       message.error(error instanceof Error ? error.message : '发送失败')
     } finally {
-      setSubmitting(false)
+      setSendingCode(false)
     }
   }
 
@@ -105,11 +191,18 @@ export default function LoginPage({ onSuccess }: { onSuccess: () => void }) {
     }
     setSubmitting(true)
     try {
-      await confirmPasswordReset(values.account.trim(), values.code.trim(), values.new_password)
+      const account = values.account.trim()
+      await confirmPasswordReset(account, values.code.trim(), values.new_password)
+      // 旧密码已经失效：清掉本机保存的旧密码，并把账号回填到登录表单
+      forgetAccountPassword(account)
+      setAccounts(listSavedAccounts())
+      form.setFieldsValue({ account, password: '', remember: false })
       message.success('密码已重置，请用新密码登录')
+      resetForm.resetFields()
       setMode('login')
       setCodeSent(false)
       setHint('')
+      setCooldown(0)
     } catch (error) {
       message.error(error instanceof Error ? error.message : '重置失败')
     } finally {
@@ -130,108 +223,199 @@ export default function LoginPage({ onSuccess }: { onSuccess: () => void }) {
           </div>
         </div>
 
-        {mode === 'login' ? (
-          <>
-            {accounts.length > 0 ? (
-              <div className="login-accounts">
-                <span className="login-accounts__label">已保存的账号</span>
-                <div className="login-accounts__list">
-                  {accounts.map((item) => (
-                    <Tooltip key={item.account} title="点击回填账号；点 × 只移除本机记录">
-                      <Tag
-                        className="login-account"
-                        closable
-                        onClose={(event) => {
-                          // 列表由 state 驱动，交给自己的处理函数删，别让 Tag 先把自己摘掉
-                          event.preventDefault()
-                          handleForgetAccount(item.account)
-                        }}
-                        onClick={() => handlePickAccount(item)}
-                      >
-                        {item.display_name && item.display_name !== item.account
-                          ? `${item.display_name} · ${item.account}`
-                          : item.account}
-                      </Tag>
-                    </Tooltip>
-                  ))}
-                </div>
-              </div>
-            ) : null}
+        <Segmented<Mode>
+          className="login-mode-switch"
+          block
+          value={mode}
+          options={modeOptions}
+          onChange={(value) => {
+            setMode(value)
+            setHint('')
+            setCodeSent(false)
+          }}
+        />
 
-            <Form<LoginValues>
-              form={form}
-              layout="vertical"
-              onFinish={handleLogin}
-              requiredMark={false}
-              initialValues={{
-                account: preferred?.account ?? '',
-                password: preferred?.password ?? '',
-                remember: Boolean(preferred?.password),
-                autoLogin: getAutoLogin(),
-              }}
+        {mode === 'login' ? (
+          <Form<LoginValues>
+            form={form}
+            layout="vertical"
+            onFinish={handleLogin}
+            requiredMark={false}
+            initialValues={{
+              account: preferred?.account ?? '',
+              password: preferred?.password ?? '',
+              remember: Boolean(preferred?.password),
+              autoLogin: getAutoLogin(),
+            }}
+          >
+            <Form.Item
+              name="account"
+              label={
+                accounts.length > 0 ? '账号（聚焦后可用 ↑↓ 选择已保存账号，Enter 填入）' : '账号'
+              }
+              rules={[{ required: true, message: '请输入用户名或邮箱' }]}
             >
-              <Form.Item
-                name="account"
-                label="账号"
-                rules={[{ required: true, message: '请输入用户名或邮箱' }]}
-              >
-                <Input
-                  size="large"
-                  prefix={<UserOutlined />}
-                  placeholder="用户名或邮箱"
-                  autoComplete="username"
-                />
+              <AccountPicker
+                accounts={accounts}
+                onPick={handlePickAccount}
+                onForget={handleForgetAccount}
+              />
+            </Form.Item>
+            <Form.Item
+              name="password"
+              label="密码"
+              rules={[{ required: true, message: '请输入密码' }]}
+            >
+              <Input.Password
+                size="large"
+                prefix={<LockOutlined />}
+                placeholder="密码"
+                autoComplete="current-password"
+              />
+            </Form.Item>
+            <div className="login-options">
+              <Form.Item name="remember" valuePropName="checked" noStyle>
+                <Checkbox>记住密码</Checkbox>
               </Form.Item>
-              <Form.Item
-                name="password"
-                label="密码"
-                rules={[{ required: true, message: '请输入密码' }]}
-              >
-                <Input.Password
-                  size="large"
-                  prefix={<LockOutlined />}
-                  placeholder="密码"
-                  autoComplete="current-password"
-                />
+              <Form.Item name="autoLogin" valuePropName="checked" noStyle>
+                <Checkbox>自动登录</Checkbox>
               </Form.Item>
-              <div className="login-options">
-                <Form.Item name="remember" valuePropName="checked" noStyle>
-                  <Checkbox>记住密码</Checkbox>
-                </Form.Item>
-                <Form.Item name="autoLogin" valuePropName="checked" noStyle>
-                  <Checkbox>自动登录</Checkbox>
-                </Form.Item>
-              </div>
-              <Typography.Text type="secondary" className="login-options__hint">
-                {autoLogin === false
-                  ? '关闭浏览器后需要重新登录'
-                  : remember
-                    ? '下次打开浏览器直接进入；密码明文保存在本机浏览器'
-                    : '下次打开浏览器直接进入；只记住账号，不保存密码'}
-              </Typography.Text>
-              <Button type="primary" htmlType="submit" size="large" block loading={submitting}>
-                登录
+            </div>
+            <Typography.Text type="secondary" className="login-options__hint">
+              {autoLogin === false
+                ? '关闭浏览器后需要重新登录'
+                : remember
+                  ? '下次打开浏览器直接进入；密码明文保存在本机浏览器'
+                  : '下次打开浏览器直接进入；只记住账号，不保存密码'}
+            </Typography.Text>
+            <Button type="primary" htmlType="submit" size="large" block loading={submitting}>
+              登录
+            </Button>
+          </Form>
+        ) : mode === 'register' ? (
+          <Form<RegisterValues>
+            form={registerForm}
+            layout="vertical"
+            onFinish={handleRegister}
+            requiredMark={false}
+            initialValues={{
+              username: '',
+              display_name: '',
+              email: '',
+              password: '',
+              confirm_password: '',
+            }}
+          >
+            <Form.Item
+              name="username"
+              label="用户名（登录用）"
+              rules={[
+                { required: true, message: '请输入用户名' },
+                { max: 32, message: '最多 32 个字符' },
+                {
+                  validator: (_, value: string) =>
+                    value && /\s/.test(value)
+                      ? Promise.reject(new Error('用户名不能包含空格'))
+                      : Promise.resolve(),
+                },
+              ]}
+            >
+              <Input
+                size="large"
+                prefix={<UserOutlined />}
+                placeholder="例如 zhangsan"
+                autoComplete="username"
+              />
+            </Form.Item>
+            <Form.Item name="display_name" label="昵称（可选）">
+              <Input size="large" placeholder="留空则使用用户名" autoComplete="nickname" />
+            </Form.Item>
+            <Form.Item
+              name="email"
+              label="邮箱（可选，用于找回密码）"
+              rules={[{ type: 'email', message: '邮箱格式不正确' }]}
+            >
+              <Input
+                size="large"
+                prefix={<MailOutlined />}
+                placeholder="不填则忘记密码需联系管理员"
+                autoComplete="email"
+              />
+            </Form.Item>
+            <Form.Item
+              name="password"
+              label="密码"
+              rules={[
+                { required: true, message: '请输入密码' },
+                { min: minPasswordLength, message: `至少 ${minPasswordLength} 位` },
+              ]}
+            >
+              <Input.Password
+                size="large"
+                prefix={<LockOutlined />}
+                placeholder={`至少 ${minPasswordLength} 位`}
+                autoComplete="new-password"
+              />
+            </Form.Item>
+            <Form.Item
+              name="confirm_password"
+              label="确认密码"
+              dependencies={['password']}
+              rules={[
+                { required: true, message: '请再次输入密码' },
+                ({ getFieldValue }) => ({
+                  validator: (_, value: string) =>
+                    !value || value === getFieldValue('password')
+                      ? Promise.resolve()
+                      : Promise.reject(new Error('两次输入的密码不一致')),
+                }),
+              ]}
+            >
+              <Input.Password
+                size="large"
+                prefix={<LockOutlined />}
+                placeholder="再次输入密码"
+                autoComplete="new-password"
+              />
+            </Form.Item>
+            <Button type="primary" htmlType="submit" size="large" block loading={submitting}>
+              注册并登录
+            </Button>
+            <div className="login-links">
+              <Button type="link" size="small" onClick={() => setMode('login')}>
+                已有账号？去登录
               </Button>
-              <div className="login-links">
-                <Button type="link" size="small" onClick={() => setMode('reset')}>
-                  忘记密码
-                </Button>
-              </div>
-            </Form>
-          </>
+            </div>
+          </Form>
         ) : (
           <Form<ResetValues>
             form={resetForm}
             layout="vertical"
             onFinish={handleReset}
             requiredMark={false}
+            initialValues={{ account: preferred?.account ?? '' }}
           >
+            {authConfig?.password_reset_enabled === false ? (
+              <Alert
+                type="warning"
+                showIcon
+                className="login-alert"
+                message="邮件服务尚未配置"
+                description="暂时无法发送验证码，请联系管理员在「成员」页重置密码。"
+              />
+            ) : null}
             <Form.Item
               name="account"
-              label="账号"
+              label="账号（用户名或邮箱）"
               rules={[{ required: true, message: '请输入用户名或邮箱' }]}
             >
-              <Input size="large" prefix={<UserOutlined />} placeholder="用户名或邮箱" />
+              <AccountPicker
+                accounts={accounts}
+                placeholder="用户名或邮箱"
+                autoComplete="username"
+                onPick={(item) => resetForm.setFieldsValue({ account: item.account })}
+                onForget={handleForgetAccount}
+              />
             </Form.Item>
             <Form.Item label="验证码">
               <div className="login-code-row">
@@ -240,38 +424,70 @@ export default function LoginPage({ onSuccess }: { onSuccess: () => void }) {
                   noStyle
                   rules={[{ required: true, message: '请输入验证码' }]}
                 >
-                  <Input size="large" prefix={<MailOutlined />} placeholder="6 位验证码" />
+                  <Input
+                    size="large"
+                    prefix={<MailOutlined />}
+                    placeholder="6 位验证码"
+                    maxLength={6}
+                  />
                 </Form.Item>
-                <Button size="large" onClick={handleSendCode} loading={submitting}>
-                  {codeSent ? '重新发送' : '发送验证码'}
+                <Button
+                  size="large"
+                  onClick={handleSendCode}
+                  loading={sendingCode}
+                  disabled={cooldown > 0}
+                >
+                  {cooldown > 0 ? `${cooldown}s 后重发` : codeSent ? '重新发送' : '发送验证码'}
                 </Button>
               </div>
             </Form.Item>
-            {hint ? <Typography.Text type="secondary">{hint}</Typography.Text> : null}
+            {hint ? (
+              <Typography.Text type="secondary" className="login-options__hint">
+                {hint}
+              </Typography.Text>
+            ) : null}
             <Form.Item
               name="new_password"
               label="新密码"
               rules={[
                 { required: true, message: '请输入新密码' },
-                { min: 8, message: '至少 8 位' },
+                { min: minPasswordLength, message: `至少 ${minPasswordLength} 位` },
               ]}
             >
-              <Input.Password size="large" prefix={<LockOutlined />} placeholder="至少 8 位" />
+              <Input.Password
+                size="large"
+                prefix={<LockOutlined />}
+                placeholder={`至少 ${minPasswordLength} 位`}
+                autoComplete="new-password"
+              />
             </Form.Item>
             <Form.Item
               name="confirm_password"
               label="确认新密码"
               dependencies={['new_password']}
-              rules={[{ required: true, message: '请再次输入新密码' }]}
+              rules={[
+                { required: true, message: '请再次输入新密码' },
+                ({ getFieldValue }) => ({
+                  validator: (_, value: string) =>
+                    !value || value === getFieldValue('new_password')
+                      ? Promise.resolve()
+                      : Promise.reject(new Error('两次输入的密码不一致')),
+                }),
+              ]}
             >
-              <Input.Password size="large" prefix={<LockOutlined />} placeholder="再次输入" />
+              <Input.Password
+                size="large"
+                prefix={<LockOutlined />}
+                placeholder="再次输入"
+                autoComplete="new-password"
+              />
             </Form.Item>
             <Button type="primary" htmlType="submit" size="large" block loading={submitting}>
               重置密码
             </Button>
             <div className="login-links">
               <Button type="link" size="small" onClick={() => setMode('login')}>
-                返回登录
+                想起密码了？返回登录
               </Button>
             </div>
           </Form>

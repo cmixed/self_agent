@@ -3961,28 +3961,72 @@ html[data-theme='dark'] body {
   margin-top: 8px;
 }
 
-/* 已保存的账号：标签可点回填、可点 × 移除（只删本机记录） */
-.login-accounts {
-  display: flex;
-  flex-direction: column;
-  gap: var(--ws-space-2);
-  margin-bottom: var(--ws-space-4);
+/* 登录 / 注册 / 找回密码分段切换 */
+.login-mode-switch {
+  margin-bottom: var(--ws-space-5);
 }
 
-.login-accounts__label {
-  font-size: 12px;
+/* 账号选择：输入框 + 已保存账号下拉列表（↑↓ 选择，Enter 填入） */
+.login-account-picker {
+  position: relative;
+}
+
+.login-account-panel {
+  position: absolute;
+  top: calc(100% + var(--ws-space-1));
+  left: 0;
+  right: 0;
+  z-index: var(--ws-z-sticky);
+  max-height: 240px;
+  overflow-y: auto;
+  padding: var(--ws-space-1);
+  border: 1px solid var(--ws-line);
+  border-radius: var(--ws-radius);
+  background: var(--ws-surface-popover);
+  box-shadow: var(--ws-shadow-popover);
+}
+
+.login-account-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ws-space-2);
+  padding: var(--ws-space-2) var(--ws-space-3);
+  border-radius: var(--ws-radius-sm);
+  cursor: pointer;
+}
+
+.login-account-item.is-active {
+  background: var(--ws-accent-soft);
+}
+
+.login-account-item__main {
+  display: flex;
+  align-items: baseline;
+  gap: var(--ws-space-2);
+  min-width: 0;
+}
+
+.login-account-item__name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--ant-color-text);
+}
+
+.login-account-item__meta {
+  flex: 0 0 auto;
+  font-size: var(--ws-font-caption);
   color: var(--ant-color-text-tertiary);
 }
 
-.login-accounts__list {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--ws-space-2);
+.login-account-item__remove {
+  flex: 0 0 auto;
+  color: var(--ant-color-text-tertiary);
 }
 
-.login-account {
-  margin-inline-end: 0;
-  cursor: pointer;
+.login-alert {
+  margin-bottom: var(--ws-space-4);
 }
 
 /* 记住密码 / 自动登录并排；提示行解释两者差别，避免两个开关看起来一样 */

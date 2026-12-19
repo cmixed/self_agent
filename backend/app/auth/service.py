@@ -10,8 +10,10 @@
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
+from math import ceil
 
 from app.auth.passwords import PasswordError, hash_password, needs_rehash, verify_password
 from app.auth.tokens import new_reset_code, new_token, reset_code_digest, token_digest
@@ -26,6 +28,17 @@ from app.memory.users import (
     UserRepository,
     is_valid_user_id,
     new_user_id,
+)
+from app.services.email_service import EmailError, EmailNotConfiguredError
+
+# 与 email_service 保持一致的保守校验：只接受常见 ASCII 地址，拒绝换行。
+_EMAIL_RE = re.compile(
+    r"^(?=.{3,254}$)"
+    r"[A-Za-z0-9!#$%&'*+/=?^_`{|}~-]+"
+    r"(?:\.[A-Za-z0-9!#$%&'*+/=?^_`{|}~-]+)*"
+    r"@"
+    r"[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?"
+    r"(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)+$"
 )
 
 
@@ -44,6 +57,15 @@ class LoginResult:
     token: str
     expires_at: str
     user: UserRecord
+
+
+@dataclass(frozen=True)
+class ResetRequestOutcome:
+    """验证码请求结果：是否真的发出、掩码邮箱、冷却剩余秒数。"""
+
+    sent: bool
+    email_hint: str | None = None
+    retry_after: int = 0
 
 
 class AuthService:
@@ -125,6 +147,9 @@ class AuthService:
         if needs_rehash(stored):
             self._repository.update_credentials(user.user_id, password_hash=hash_password(password))
 
+        return self._issue_token(user)
+
+    def _issue_token(self, user: UserRecord) -> LoginResult:
         token = new_token()
         now = datetime.now(UTC)
         expires_at = (now + timedelta(hours=self._settings.auth_token_ttl_hours)).isoformat()
@@ -138,6 +163,48 @@ class AuthService:
         self._repository.touch_login(user.user_id, now.isoformat())
         refreshed = self._repository.get_by_id(user.user_id) or user
         return LoginResult(token=token, expires_at=expires_at, user=refreshed)
+
+    # ---------- 自助注册 ----------
+
+    def register(
+        self,
+        *,
+        username: str,
+        display_name: str = "",
+        email: str | None = None,
+        password: str,
+    ) -> LoginResult:
+        """开放注册：新账号固定为 member / active，注册成功直接签发登录令牌。"""
+        if not self._settings.auth_allow_registration:
+            raise AuthError(
+                "当前未开放自助注册，请联系管理员添加账号",
+                code="registration_disabled",
+                status=403,
+            )
+
+        resolved_username = _validate_username(username)
+        if self._repository.get_by_username(resolved_username) is not None:
+            raise AuthError("用户名已存在", code="username_taken", status=409)
+
+        resolved_email = _normalize_email(email)
+        if resolved_email and self._repository.get_by_email(resolved_email) is not None:
+            raise AuthError("邮箱已被占用", code="email_taken", status=409)
+
+        resolved_display = _validate_display_name(display_name, fallback=resolved_username)
+        try:
+            password_hash = hash_password(password)
+        except PasswordError as exc:
+            raise AuthError(str(exc), code="weak_password", status=400) from exc
+
+        user = self._repository.create(
+            username=resolved_username,
+            display_name=resolved_display,
+            email=resolved_email,
+            password_hash=password_hash,
+            role=ROLE_MEMBER,
+            created_at=utc_now(),
+        )
+        return self._issue_token(user)
 
     def resolve_token(self, token: str) -> UserRecord | None:
         """令牌 → 成员；过期、停用、删除一律返回 None。"""
@@ -244,6 +311,8 @@ class AuthService:
         return refreshed
 
     def reset_password_by_admin(self, user_id: str, new_password: str) -> None:
+        if self._repository.get_by_id(user_id) is None:
+            raise AuthError("成员不存在", code="not_found", status=404)
         try:
             self._repository.update_credentials(user_id, password_hash=hash_password(new_password))
         except PasswordError as exc:
@@ -252,17 +321,43 @@ class AuthService:
 
     # ---------- 邮箱验证码重置 ----------
 
-    async def request_reset(self, account: str) -> str | None:
-        """生成验证码并发送；返回掩码后的邮箱用于前端提示。
+    async def request_reset(self, account: str) -> ResetRequestOutcome | None:
+        """生成验证码并发送；返回掩码后的邮箱与冷却信息。
 
-        账号不存在时**不报错**（避免枚举），返回 None。
+        账号不存在 / 未绑定邮箱 / 已停用时**不报错**（避免枚举），返回 None。
+        冷却期内重复请求不重发，返回剩余等待秒数。
         """
-        user = self._repository.get_by_username(account) or self._repository.get_by_email(account)
+        account = (account or "").strip()
+        user = (
+            (self._repository.get_by_username(account) or self._repository.get_by_email(account))
+            if account
+            else None
+        )
         if user is None or not user.is_active or not user.email:
             return None
 
-        code = new_reset_code()
         now = datetime.now(UTC)
+        cooldown = max(0, int(self._settings.auth_reset_cooldown_seconds))
+        existing = self._repository.get_reset_code(user.user_id)
+        if cooldown > 0 and existing is not None and not existing["used_at"]:
+            try:
+                created_at = datetime.fromisoformat(str(existing["created_at"]))
+            except ValueError:
+                created_at = None
+            if created_at is not None:
+                elapsed = (now - created_at).total_seconds()
+                if 0 <= elapsed < cooldown:
+                    remaining = max(1, ceil(cooldown - elapsed))
+                    return ResetRequestOutcome(sent=False, retry_after=remaining)
+
+        if self._email_service is None:
+            raise AuthError(
+                "邮件服务未配置，无法发送验证码；请联系管理员在设置中填写 SMTP",
+                code="email_not_configured",
+                status=503,
+            )
+
+        code = new_reset_code()
         expires_at = (now + timedelta(minutes=self._settings.reset_code_ttl_minutes)).isoformat()
         self._repository.create_reset_code(
             user_id=user.user_id,
@@ -271,18 +366,31 @@ class AuthService:
             expires_at=expires_at,
         )
 
-        if self._email_service is None:
+        try:
+            await self._email_service.send_reset_code(  # type: ignore[attr-defined]
+                to=user.email,
+                code=code,
+                minutes=self._settings.reset_code_ttl_minutes,
+            )
+        except EmailNotConfiguredError as exc:
+            self._repository.delete_reset_code(user.user_id)
             raise AuthError(
-                "邮件服务未配置，无法发送验证码；请联系管理员在设置中填写 SMTP",
+                getattr(exc, "message", None) or "邮件服务未配置，无法发送验证码",
                 code="email_not_configured",
                 status=503,
-            )
-        await self._email_service.send_reset_code(  # type: ignore[attr-defined]
-            to=user.email,
-            code=code,
-            minutes=self._settings.reset_code_ttl_minutes,
-        )
-        return _mask_email(user.email)
+            ) from exc
+        except EmailError as exc:
+            self._repository.delete_reset_code(user.user_id)
+            raise AuthError(
+                getattr(exc, "message", None) or "验证码发送失败，请稍后重试",
+                code=str(getattr(exc, "error_type", "email_delivery_failed")),
+                status=502,
+            ) from exc
+        except Exception:
+            # 发送失败时清掉验证码，避免留下用户收不到的码占住冷却窗口
+            self._repository.delete_reset_code(user.user_id)
+            raise
+        return ResetRequestOutcome(sent=True, email_hint=_mask_email(user.email))
 
     def confirm_reset(self, account: str, code: str, new_password: str) -> None:
         user = self._repository.get_by_username(account) or self._repository.get_by_email(account)
@@ -328,12 +436,11 @@ class AuthService:
         password: str,
         role: str = ROLE_MEMBER,
     ) -> UserRecord:
-        username = (username or "").strip()
-        if not username:
-            raise AuthError("用户名不能为空", code="invalid_input", status=400)
+        username = _validate_username(username)
         if self._repository.get_by_username(username) is not None:
             raise AuthError("用户名已存在", code="username_taken", status=409)
-        if email and self._repository.get_by_email(email) is not None:
+        normalized_email = _normalize_email(email)
+        if normalized_email and self._repository.get_by_email(normalized_email) is not None:
             raise AuthError("邮箱已被占用", code="email_taken", status=409)
         try:
             password_hash = hash_password(password)
@@ -341,8 +448,8 @@ class AuthService:
             raise AuthError(str(exc), code="weak_password", status=400) from exc
         return self._repository.create(
             username=username,
-            display_name=(display_name or username).strip(),
-            email=(email or "").strip() or None,
+            display_name=_validate_display_name(display_name, fallback=username),
+            email=normalized_email,
             password_hash=password_hash,
             role=role if role in (ROLE_ADMIN, ROLE_MEMBER) else ROLE_MEMBER,
             created_at=utc_now(),
@@ -379,6 +486,33 @@ class AuthService:
         refreshed = self._repository.get_by_id(user_id)
         assert refreshed is not None
         return refreshed
+
+
+def _validate_username(username: str) -> str:
+    candidate = (username or "").strip()
+    if not candidate:
+        raise AuthError("用户名不能为空", code="invalid_input", status=400)
+    if len(candidate) > 32:
+        raise AuthError("用户名最多 32 个字符", code="invalid_input", status=400)
+    if any(char.isspace() for char in candidate):
+        raise AuthError("用户名不能包含空格", code="invalid_input", status=400)
+    return candidate
+
+
+def _validate_display_name(display_name: str, *, fallback: str) -> str:
+    candidate = (display_name or "").strip() or fallback
+    if len(candidate) > 32:
+        raise AuthError("昵称最多 32 个字符", code="invalid_input", status=400)
+    return candidate
+
+
+def _normalize_email(email: str | None) -> str | None:
+    candidate = (email or "").strip()
+    if not candidate:
+        return None
+    if not _EMAIL_RE.fullmatch(candidate):
+        raise AuthError("邮箱格式不正确", code="invalid_email", status=400)
+    return candidate
 
 
 def _mask_email(value: str) -> str:

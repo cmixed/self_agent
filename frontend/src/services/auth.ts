@@ -53,6 +53,21 @@ export interface ResetRequestResponse {
   sent: boolean
   email_hint: string | null
   message: string
+  /** 冷却期内重复请求时还需等待的秒数；0 表示无需等待 */
+  retry_after: number
+}
+
+export interface AuthConfig {
+  registration_enabled: boolean
+  password_reset_enabled: boolean
+  min_password_length: number
+}
+
+export interface RegisterPayload {
+  username: string
+  display_name?: string
+  email?: string
+  password: string
 }
 
 let unauthorizedHandler: (() => void) | null = null
@@ -195,6 +210,36 @@ async function requestJson<T>(path: string, init?: RequestInit): Promise<T> {
 
 // ---------- 登录 ----------
 
+/** 未登录可读的认证能力开关（注册 / 找回密码入口是否可见）。 */
+export async function fetchAuthConfig(): Promise<AuthConfig> {
+  const response = await fetch(`${API_BASE}/auth/config`)
+  if (!response.ok) {
+    throw await toError(response)
+  }
+  return (await response.json()) as AuthConfig
+}
+
+/**
+ * 开放注册：成功后后端直接签发令牌，返回与登录相同的结果。
+ * 与登录一样按「自动登录」开关决定令牌存 localStorage 还是 sessionStorage。
+ */
+export async function register(
+  payload: RegisterPayload,
+  options: { autoLogin?: boolean } = {},
+): Promise<LoginResponse> {
+  const response = await fetch(`${API_BASE}/auth/register`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  })
+  if (!response.ok) {
+    throw await toError(response)
+  }
+  const data = (await response.json()) as LoginResponse
+  persist(data.token, data.user, options.autoLogin ?? getAutoLogin())
+  return data
+}
+
 export async function login(
   account: string,
   password: string,
@@ -272,6 +317,17 @@ export function rememberAccount(
 /** 从登录页移除一个已保存的账号（只删本地记录，不动服务器上的账号）。 */
 export function forgetAccount(account: string): void {
   writeSavedAccounts(listSavedAccounts().filter((item) => !sameAccount(item.account, account)))
+}
+
+/** 密码重置后清掉本机保存的旧密码，但保留账号在列表里的位置。 */
+export function forgetAccountPassword(account: string): void {
+  writeSavedAccounts(
+    listSavedAccounts().map((item) => {
+      if (!sameAccount(item.account, account)) return item
+      const { password: _password, ...rest } = item
+      return rest
+    }),
+  )
 }
 
 /** 注销当前账号（不可恢复）：需要再输一次密码。 */

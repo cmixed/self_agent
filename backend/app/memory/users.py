@@ -297,10 +297,17 @@ class UserRepository:
             return None
         return {
             "code_hash": row["code_hash"],
+            "created_at": row["created_at"],
             "expires_at": row["expires_at"],
             "used_at": row["used_at"],
             "attempts": int(row["attempts"]),
         }
+
+    def delete_reset_code(self, user_id: str) -> None:
+        """发送失败时清掉刚写入的验证码，避免留下用户收不到的码。"""
+        with self._database.connect() as connection:
+            connection.execute("DELETE FROM password_reset_codes WHERE user_id = ?", (user_id,))
+            connection.commit()
 
     def bump_reset_attempts(self, user_id: str) -> None:
         with self._database.connect() as connection:

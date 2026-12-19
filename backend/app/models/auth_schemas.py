@@ -10,6 +10,25 @@ class LoginRequest(BaseModel):
     password: str
 
 
+class RegisterRequest(BaseModel):
+    """开放注册：新账号固定为 member / active，不接受客户端指定角色。"""
+
+    username: str = Field(min_length=1, max_length=32, description="登录用户名")
+    display_name: str = Field(default="", max_length=32, description="展示昵称，留空同用户名")
+    email: str | None = Field(
+        default=None, max_length=254, description="可选；绑定后才能自助重置密码"
+    )
+    password: str = Field(min_length=1, description="登录密码，至少 8 位")
+
+
+class AuthConfigResponse(BaseModel):
+    """未登录即可读取的认证能力开关（决定登录页显示哪些入口）。"""
+
+    registration_enabled: bool
+    password_reset_enabled: bool
+    min_password_length: int
+
+
 class MemberOut(BaseModel):
     user_id: str
     username: str | None = None
@@ -43,6 +62,8 @@ class ResetRequestResponse(BaseModel):
     sent: bool
     email_hint: str | None = None
     message: str
+    # 冷却期内重复请求时返回还需等待的秒数；0 表示无需等待
+    retry_after: int = 0
 
 
 class ResetConfirmRequest(BaseModel):

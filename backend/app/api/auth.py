@@ -1,7 +1,8 @@
-"""登录、登出、改密与邮箱验证码重置接口。
+"""登录、注册、登出、改密与邮箱验证码重置接口。
 
 约定：
-- 除 ``/api/auth/login``、``/api/auth/reset/*`` 外，其余接口都需要登录态。
+- 除 ``/api/auth/login``、``/api/auth/register``、``/api/auth/config``、
+  ``/api/auth/reset/*`` 外，其余接口都需要登录态。
 - 错误一律用 HTTP 状态码 + ``detail`` 文案，前端 ``ApiError`` 直接展示。
 """
 
@@ -15,16 +16,20 @@ from app.api.deps import (
     get_checkpoint_store,
     get_current_user,
 )
+from app.auth.passwords import MIN_PASSWORD_LENGTH
 from app.auth.service import AuthError
+from app.core.config import get_settings
 from app.core.logging import get_logger
 from app.memory.users import UserRecord
 from app.models.auth_schemas import (
+    AuthConfigResponse,
     ChangePasswordRequest,
     DeleteAccountRequest,
     DeleteAccountResponse,
     LoginRequest,
     LoginResponse,
     MemberOut,
+    RegisterRequest,
     ResetConfirmRequest,
     ResetRequestRequest,
     ResetRequestResponse,
@@ -52,6 +57,34 @@ def to_member(user: UserRecord) -> MemberOut:
 
 def _http_error(exc: AuthError) -> HTTPException:
     return HTTPException(status_code=exc.status, detail=exc.message)
+
+
+@router.get("/config", response_model=AuthConfigResponse)
+async def auth_config() -> AuthConfigResponse:
+    """公开的认证能力开关：登录页据此决定是否展示注册 / 找回密码入口。"""
+    settings = get_settings()
+    return AuthConfigResponse(
+        registration_enabled=settings.auth_allow_registration,
+        password_reset_enabled=settings.smtp_configured,
+        min_password_length=MIN_PASSWORD_LENGTH,
+    )
+
+
+@router.post("/register", response_model=LoginResponse, status_code=status.HTTP_201_CREATED)
+async def register(payload: RegisterRequest) -> LoginResponse:
+    service = build_auth_service()
+    try:
+        result = service.register(
+            username=payload.username,
+            display_name=payload.display_name,
+            email=payload.email,
+            password=payload.password,
+        )
+    except AuthError as exc:
+        raise _http_error(exc) from exc
+    return LoginResponse(
+        token=result.token, expires_at=result.expires_at, user=to_member(result.user)
+    )
 
 
 @router.post("/login", response_model=LoginResponse)
@@ -100,16 +133,27 @@ async def request_reset(payload: ResetRequestRequest) -> ResetRequestResponse:
     """发送验证码。账号不存在时同样返回成功提示，避免枚举账号。"""
     service = build_auth_service()
     try:
-        hint = await service.request_reset(payload.account)
+        outcome = await service.request_reset(payload.account)
     except AuthError as exc:
         raise _http_error(exc) from exc
-    if hint is None:
+    if outcome is None:
         return ResetRequestResponse(
             sent=False,
             email_hint=None,
-            message="如果该账号已绑定邮箱，验证码已发送",
+            message="如果该账号已绑定邮箱，验证码已发送；未绑定邮箱请联系管理员重置",
         )
-    return ResetRequestResponse(sent=True, email_hint=hint, message=f"验证码已发送至 {hint}")
+    if not outcome.sent:
+        return ResetRequestResponse(
+            sent=False,
+            email_hint=None,
+            message=f"发送过于频繁，请 {outcome.retry_after} 秒后重试",
+            retry_after=outcome.retry_after,
+        )
+    return ResetRequestResponse(
+        sent=True,
+        email_hint=outcome.email_hint,
+        message=f"验证码已发送至 {outcome.email_hint}",
+    )
 
 
 @router.post("/reset/confirm", status_code=status.HTTP_204_NO_CONTENT)
