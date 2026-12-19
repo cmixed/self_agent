@@ -598,6 +598,13 @@ GLM_MODEL=glm-5.3-flash
 - 两个 Provider 的配置互不影响，可同时保留密钥。
 - 前端顶栏支持运行时切换 Provider（`PUT /api/settings/llm-provider`），
   选择持久化到 `data/settings.json`；`LLM_PROVIDER` 仅作为首次启动默认值。
+- **自助注册**默认开放（`AUTH_ALLOW_REGISTRATION` 可关闭，关闭后 403），新账号
+  固定为 `member` / `active`，注册成功直接签发登录令牌；未登录可读
+  `GET /api/auth/config` 获取入口开关。注册与登录都要做输入校验（用户名无空格、
+  邮箱格式、密码不少于 8 位）。
+- **忘记密码**：有绑定邮箱走验证码（同一账号发送有冷却，失败不留下验证码、
+  映射可读错误），未绑定邮箱或邮件服务不可用时提示联系管理员，由管理员在成员页
+  重置——不为了自助找回而削弱账号枚举防护。
 
 规则：
 
@@ -1288,6 +1295,15 @@ GET  /api/skills/export
 GET  /api/backup/export
 POST /api/backup/import/preview
 POST /api/backup/import
+
+GET  /api/auth/config           # 公开：注册 / 找回密码开关与密码最小长度
+POST /api/auth/register         # 开放注册（受 AUTH_ALLOW_REGISTRATION 控制，新账号固定 member/active）
+POST /api/auth/login
+POST /api/auth/logout
+GET  /api/auth/me
+POST /api/auth/reset/request    # 发送邮箱验证码（冷却期内返回 retry_after）
+POST /api/auth/reset/confirm    # 验证码 + 新密码
+DELETE /api/auth/account        # 注销当前账号（需密码；资产转交最早的管理员）
 
 GET  /api/settings
 PUT  /api/settings/llm-provider

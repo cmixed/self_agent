@@ -245,3 +245,20 @@ Authorization: Bearer <token>
 计数口径与「点进去看到的条数」一致：待审批共享走 `all_shares`（管理员看全部，
 成员退化为「与我相关」）；待入组只统计 `can_manage` 的分组——申请人自己不计入
 自己的待办。普通成员调用也返回 200，但计数只会是自己能处理的那部分。
+
+## 13. 账号注册与找回密码（会话内接口）
+
+登录页未登录即可调用，均不要求 Bearer 令牌：
+
+```text
+GET  /api/auth/config           认证能力开关（注册 / 找回密码是否可用、密码最小长度）
+POST /api/auth/register         开放注册 {username, display_name?, email?, password}
+POST /api/auth/reset/request    发送找回验证码 {account}
+POST /api/auth/reset/confirm    验证码重置 {account, code, new_password}
+```
+
+- `register` 成功返回与登录相同的 `{token, expires_at, user}`，新账号固定为
+  `member` / `active`；`AUTH_ALLOW_REGISTRATION=false` 时返回 403。
+- `reset/request` 不区分「账号不存在」与「未绑定邮箱」，统一返回通用提示；
+  同一账号发送有冷却（默认 60 秒），冷却期返回 `sent=false` 与 `retry_after`。
+- 未绑定邮箱或 `SMTP` 未配置时无法自助找回，由管理员在「成员」页重置密码。

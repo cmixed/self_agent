@@ -796,3 +796,31 @@ passed（2 个 smoke 用例默认不跑），ruff / pyright 全绿；前端 174 
 （`local-user` → `u3477cdab1575`，其余 8 个 `u-<hex>` 去连字符），5 条任务、
 9 个登录令牌的归属都随迁，头像文件名同步为 `u3477cdab1575-74ec80f2.jpg`，
 再跑一次规整返回空（幂等）。
+
+## 功能：开放注册、找回密码增强与登录账号列表
+
+**变更**：新增 `GET /api/auth/config` 与 `POST /api/auth/register`（默认开放，
+`AUTH_ALLOW_REGISTRATION=false` 关闭；新账号固定 `member` / `active`，注册成功
+直接签发令牌）；`AuthService.request_reset` 改为返回 `ResetRequestOutcome`，
+同一账号发送验证码带 60 秒冷却（`AUTH_RESET_COOLDOWN_SECONDS`），邮件未配置 /
+投递失败时删除刚写入的验证码并映射为 503 / 502；`reset/request` 响应新增
+`retry_after` 并写明「未绑定邮箱请联系管理员重置」；管理员重置不存在的成员返回
+404。前端登录页改为「登录 / 注册 / 找回密码」三段式，已保存账号改为可用
+`↑↓` + `Enter` 选择的 `AccountPicker` 下拉列表（聚焦展示全部、输入过滤、× 只删
+本机记录），找回密码增加冷却倒计时、未配置 SMTP 提示、内联一致性校验与重置后清除
+本机旧密码。`AUTH_ALLOW_REGISTRATION` 与冷却项写入 `.env.example`。
+
+**原因**：团队版此前只能由管理员在成员页手动加人，新成员无法自助进入；找回密码
+在未绑定邮箱或 SMTP 未配置时只有含糊提示，且发送失败会留下验证码、前端也没有
+重发冷却；登录页的已保存账号只是标签云，多个账号之间不能用键盘快速切换。
+注册采用「开放 + 配置开关」而不是审批流，是为了在不增表 / 不改状态机的前提下
+满足演示与部署两种场景；账号列表按最近登录排序并用键盘选择，减少重复输入。
+
+**验证**：新增 `tests/test_auth_registration_reset.py`（注册创建 member 并自动登录、
+重名 / 重复邮箱 409、弱密码 / 非法邮箱 / 空格 400、关闭开关 403、无邮箱注册、
+认证开关、未知 / 无邮箱账号通用提示、验证码发送与冷却与改密、发送失败清码与错误
+映射、管理员重置不存在成员 404）；后端 `pytest` 767 passed（2 deselected），
+`ruff format --check` / `ruff check` / `pyright` 全绿。前端新增
+`utils/loginAccounts.test.ts` 与 `services/auth.test.ts` 注册 / 配置 / 清旧密码用例，
+`npm test` 191 passed，`npm run check` / `npm run build` 通过。真实库已把
+`cmixed`（`admin-cmixed`）密码重置为 `admin12345` 并吊销其旧登录令牌。
