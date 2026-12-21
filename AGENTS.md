@@ -1302,6 +1302,7 @@ POST /api/backup/import/preview
 POST /api/backup/import
 
 GET  /api/auth/config           # 公开：注册 / 找回密码 / 邮箱验证码开关与密码最小长度
+GET  /api/auth/email-login/hint # 公开：已预留邮箱的脱敏线索（前后几位 + 星号，不含完整地址）
 POST /api/auth/register         # 开放注册（受 AUTH_ALLOW_REGISTRATION 控制，新账号固定 member/active）
 POST /api/auth/login
 POST /api/auth/logout

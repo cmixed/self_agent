@@ -256,6 +256,7 @@ GET  /api/auth/config                认证能力开关
 POST /api/auth/register              开放注册 {username, display_name?, email?, password}
 POST /api/auth/reset/request         发送找回验证码 {account}
 POST /api/auth/reset/confirm         验证码重置 {account, code, new_password}
+GET  /api/auth/email-login/hint      公开：已预留邮箱的脱敏线索 {hints: ["a***e@example.com", ...]}
 POST /api/auth/email-login/request   发送登录验证码 {email}（与预留邮箱一致才发码）
 POST /api/auth/email-login/confirm   邮箱验证码登录 {email, code} → {token, expires_at, user}
 ```
@@ -271,8 +272,10 @@ POST /api/auth/email-login/confirm   邮箱验证码登录 {email, code} → {to
   已绑定且可用的账号邮箱完全一致（忽略大小写）才发码，返回 `sent=true` 与脱敏的
   `email_hint`；不一致 / 未绑定 / 账号停用统一返回 `sent=false`、`email_hint=null`、
   `message="邮箱与预留邮箱不一致，验证码未发送"`，不占冷却也不回显任何残留掩码。
-  预留邮箱线索由前端从本机已保存账号读取并脱敏展示，接口不提供任何「查邮箱提示」
-  或枚举能力。冷却期内同样 `sent=false`，带 `retry_after`，不重发。
+  冷却期内同样 `sent=false`，带 `retry_after`，不重发。
+- `email-login/hint` 是登录页的「预留邮箱」提示来源：返回已绑定且可用账号的邮箱
+  掩码（前后几位 + `*` + 域名，去重、按账号创建顺序），**不含完整地址**，未登录可读；
+  前端据此提示用户输入完整邮箱，再走 `email-login/request` 精确匹配。
 - `reset/request` 不区分「账号不存在」与「未绑定邮箱」，统一返回 `sent=false`
   与通用提示（防枚举）。
 - `email_hint` / 邮件日志统一使用同一套掩码规则（前后各留几位、中间打码、域名保留）：

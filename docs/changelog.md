@@ -939,3 +939,31 @@ hotkeys 单人模式 1 例）、`npm run build` 全部通过；无头浏览器�
 输错邮箱回 `sent=false` 后提示「邮箱与预留邮箱不一致，验证码未发送」、按钮保持
 「发送验证码」且不进冷却；改成预留邮箱后提示「验证码已发送至 a***e@example.com」并
 进入 60 秒倒计时；无 JS 异常。
+
+## 验证码登录的预留邮箱线索改由服务端提供（公开提示接口）
+
+**变更**：
+
+- 新增公开接口 `GET /api/auth/email-login/hint → {hints: ["a***e@example.com", ...]}`：
+  返回已绑定且可用账号的邮箱掩码（前后几位 + `*` + 域名，去重、按创建顺序），
+  **不含完整地址**。`AuthService.reserved_email_hints()` 只取 `status=active` 且
+  有邮箱的账号，停用 / 未绑定账号不出现。
+- 登录页验证码子视图改为拉取该接口并列出预留邮箱掩码（`.login-reserved__masks`，
+  多个地址自动换行）；本机已保存账号的 `SavedAccount.email` 仅在服务端无返回时
+  作为兜底（`resolveReservedHints`）。输入完整邮箱与预留邮箱匹配一致才发码的语义不变。
+- 样式：`.login-reserved` 改为「标签 + 掩码列表 + 说明」三段，新增
+  `.login-reserved__masks`（flex 换行），其余沿用 `--ws-*` / `--ant-*` 变量。
+
+**原因**：上一版线索只从浏览器 `localStorage` 的已保存账号来，换设备或清缓存后
+登录页没有任何提示，用户仍不知道要输入哪个邮箱。把线索放到服务端，任何设备打开
+登录页都能看到预留邮箱的前后几位；代价是未登录访客能看到脱敏后的预留邮箱列表，
+完整邮箱与登录能力仍不泄露。
+
+**验证**：后端 `ruff format --check` / `ruff check` / `pyright` 全绿，`pytest` 782 passed
+（新增 `reserved_email_hints` 过滤停用 / 未绑定与掩码断言，以及 `/email-login/hint`
+接口用例）；前端 `npm run check` / `npm run build` 通过，`npm test` 203 passed（新增
+`fetchEmailLoginHints` 与 `resolveReservedHints` 用例）。无头 Edge 模拟全新浏览器
+（`localStorage` 为空）实测：线索块显示服务端返回的 `a***e@example.com` 与
+`ch***an@example.com`，卡片 420×657 无横向溢出；输错邮箱提示「邮箱与预留邮箱不一致，
+验证码未发送」且不进冷却；输对后提示「验证码已发送至 a***e@example.com」并进入
+60 秒倒计时；无 JS 异常。
