@@ -824,3 +824,19 @@ passed（2 个 smoke 用例默认不跑），ruff / pyright 全绿；前端 174 
 `utils/loginAccounts.test.ts` 与 `services/auth.test.ts` 注册 / 配置 / 清旧密码用例，
 `npm test` 191 passed，`npm run check` / `npm run build` 通过。真实库已把
 `cmixed`（`admin-cmixed`）密码重置为 `admin12345` 并吊销其旧登录令牌。
+
+## 修复：板块顶部标签栏在窄档下换行、不再均分
+
+**变更**：删掉 `frontend/src/index.css` 中 `@media (max-width: 1200px)` 对
+`.tabbar` 的覆盖（`flex-wrap: wrap`、`.tabbar__item { flex: 0 0 auto }`、
+`.tabbar__extra` 整行下移），标签均分与右端贴右在所有宽度生效；
+`.tabbar__extra` 注释改为「始终与标签同行」。
+
+**原因**：1200 以下标签退回 92px 最小宽后缩到左侧一小撮、右边空半行；带 extra
+的页面（知识库计数、技能 L1–L3、预设状态筛选）被推到第二行，与 `PageSkeleton`
+按均分绘制的标签栏不再同构。用户截图定位到的就是 1080 档下同一块标签栏。
+
+**验证**：无头 Edge 用真实 `index.css` 量测 760/900/1000/1100/1280 五档：
+修复前知识库组 3 标签均只有 92px、标签栏容器高 85（两行），任务历史 5 标签
+同样只剩 92px；修复后标签随宽度等分（167→340），容器恒为 44 高，`extra` 与
+标签同行。前端 check / test（191 passed）/ build 通过。
