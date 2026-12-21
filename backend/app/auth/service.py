@@ -1,9 +1,13 @@
-"""登录、登出、改密与邮箱验证码重置。
+"""登录、登出、改密、邮箱验证码登录与邮箱绑定。
 
 设计要点（对应「团队版」改造）：
 - 账号 = 用户名（或邮箱）+ 口令；口令只存 PBKDF2 散列。
 - 登录令牌不落明文：库里只存 sha256 摘要，退出即删除。
-- 重置密码走邮箱验证码：一次性、10 分钟有效、错误 5 次作废。
+- 邮箱验证码有三种用途：找回密码 / 验证码登录 / 绑定（更换）邮箱。
+  同一账号每个用途各自一条码、各自冷却，一次性、10 分钟有效、错误 5 次作废；
+  摘要绑定用途，找回密码的码不能拿来登录。
+- 绑定 / 更换邮箱要验证**当前密码**（往新邮箱发码）：它是登录入口与找回密码的
+  凭据，会话被盗时不能被静默换绑。
 - 首次启动自动创建管理员：新库直接生成 uid（``u`` + 12 位十六进制）；
   旧库里的默认用户（``DEFAULT_USER_ID``）会被就地升级为首个管理员，历史数据不丢。
 """
@@ -11,15 +15,19 @@
 from __future__ import annotations
 
 import re
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from math import ceil
 
 from app.auth.passwords import PasswordError, hash_password, needs_rehash, verify_password
-from app.auth.tokens import new_reset_code, new_token, reset_code_digest, token_digest
+from app.auth.tokens import email_code_digest, new_email_code, new_token, token_digest
 from app.core.config import Settings, get_settings
 from app.memory.repository import utc_now
 from app.memory.users import (
+    PURPOSE_BIND_EMAIL,
+    PURPOSE_EMAIL_LOGIN,
+    PURPOSE_PASSWORD_RESET,
     ROLE_ADMIN,
     ROLE_MEMBER,
     STATUS_ACTIVE,
@@ -60,7 +68,7 @@ class LoginResult:
 
 
 @dataclass(frozen=True)
-class ResetRequestOutcome:
+class EmailCodeOutcome:
     """验证码请求结果：是否真的发出、掩码邮箱、冷却剩余秒数。"""
 
     sent: bool
@@ -319,10 +327,106 @@ class AuthService:
             raise AuthError(str(exc), code="weak_password", status=400) from exc
         self._repository.delete_tokens_for_user(user_id)
 
-    # ---------- 邮箱验证码重置 ----------
+    # ---------- 邮箱验证码（找回密码 / 验证码登录 / 绑定邮箱） ----------
 
-    async def request_reset(self, account: str) -> ResetRequestOutcome | None:
-        """生成验证码并发送；返回掩码后的邮箱与冷却信息。
+    def _cooldown_remaining(self, user_id: str, purpose: str, now: datetime) -> int:
+        """同一账号同一用途的冷却剩余秒数；不在冷却期返回 0。"""
+        cooldown = max(0, int(self._settings.auth_reset_cooldown_seconds))
+        if cooldown <= 0:
+            return 0
+        existing = self._repository.get_email_code(user_id, purpose)
+        if existing is None or existing["used_at"]:
+            return 0
+        try:
+            created_at = datetime.fromisoformat(str(existing["created_at"]))
+        except ValueError:
+            return 0
+        elapsed = (now - created_at).total_seconds()
+        if 0 <= elapsed < cooldown:
+            return max(1, ceil(cooldown - elapsed))
+        return 0
+
+    async def _issue_and_send_code(
+        self,
+        user: UserRecord,
+        *,
+        purpose: str,
+        recipient: str,
+        target: str | None,
+        send: Callable[[str], Awaitable[None]],
+    ) -> EmailCodeOutcome:
+        """仓库落码 → 发信；冷却期内不重发，发送失败立即清码。"""
+        now = datetime.now(UTC)
+        remaining = self._cooldown_remaining(user.user_id, purpose, now)
+        if remaining > 0:
+            return EmailCodeOutcome(sent=False, retry_after=remaining)
+        if self._email_service is None:
+            raise AuthError(
+                "邮件服务未配置，无法发送验证码；请联系管理员在设置中填写 SMTP",
+                code="email_not_configured",
+                status=503,
+            )
+
+        code = new_email_code()
+        expires_at = (now + timedelta(minutes=self._settings.reset_code_ttl_minutes)).isoformat()
+        self._repository.create_email_code(
+            user_id=user.user_id,
+            purpose=purpose,
+            digest=email_code_digest(user.user_id, purpose, code),
+            target=target,
+            created_at=now.isoformat(),
+            expires_at=expires_at,
+        )
+        try:
+            await send(code)
+        except EmailNotConfiguredError as exc:
+            self._repository.delete_email_code(user.user_id, purpose)
+            raise AuthError(
+                getattr(exc, "message", None) or "邮件服务未配置，无法发送验证码",
+                code="email_not_configured",
+                status=503,
+            ) from exc
+        except EmailError as exc:
+            self._repository.delete_email_code(user.user_id, purpose)
+            raise AuthError(
+                getattr(exc, "message", None) or "验证码发送失败，请稍后重试",
+                code=str(getattr(exc, "error_type", "email_delivery_failed")),
+                status=502,
+            ) from exc
+        except Exception:
+            # 发送失败时清掉验证码，避免留下用户收不到的码占住冷却窗口
+            self._repository.delete_email_code(user.user_id, purpose)
+            raise
+        return EmailCodeOutcome(sent=True, email_hint=_mask_email(recipient))
+
+    def _validate_email_code(
+        self,
+        user_id: str,
+        purpose: str,
+        code: str,
+        *,
+        target: str | None = None,
+    ) -> None:
+        """校验验证码（不消费）：存在、次数、有效期、目标邮箱与摘要逐项检查。"""
+        record = self._repository.get_email_code(user_id, purpose)
+        if record is None or record["used_at"]:
+            raise AuthError("验证码无效或已过期，请重新获取", code="invalid_code", status=400)
+        if int(record["attempts"]) >= self._settings.reset_code_max_attempts:
+            raise AuthError("错误次数过多，请重新获取验证码", code="too_many_attempts", status=429)
+        try:
+            expired = datetime.fromisoformat(str(record["expires_at"])) <= datetime.now(UTC)
+        except ValueError:
+            expired = True
+        if expired:
+            raise AuthError("验证码已过期，请重新获取", code="code_expired", status=400)
+        if target is not None and str(record["target"] or "").lower() != target.lower():
+            raise AuthError("验证码与邮箱不匹配，请重新获取", code="invalid_code", status=400)
+        if email_code_digest(user_id, purpose, (code or "").strip()) != record["code_hash"]:
+            self._repository.bump_email_code_attempts(user_id, purpose)
+            raise AuthError("验证码不正确", code="invalid_code", status=400)
+
+    async def request_reset(self, account: str) -> EmailCodeOutcome | None:
+        """找回密码：生成验证码并发送；返回掩码后的邮箱与冷却信息。
 
         账号不存在 / 未绑定邮箱 / 已停用时**不报错**（避免枚举），返回 None。
         冷却期内重复请求不重发，返回剩余等待秒数。
@@ -335,85 +439,24 @@ class AuthService:
         )
         if user is None or not user.is_active or not user.email:
             return None
-
-        now = datetime.now(UTC)
-        cooldown = max(0, int(self._settings.auth_reset_cooldown_seconds))
-        existing = self._repository.get_reset_code(user.user_id)
-        if cooldown > 0 and existing is not None and not existing["used_at"]:
-            try:
-                created_at = datetime.fromisoformat(str(existing["created_at"]))
-            except ValueError:
-                created_at = None
-            if created_at is not None:
-                elapsed = (now - created_at).total_seconds()
-                if 0 <= elapsed < cooldown:
-                    remaining = max(1, ceil(cooldown - elapsed))
-                    return ResetRequestOutcome(sent=False, retry_after=remaining)
-
-        if self._email_service is None:
-            raise AuthError(
-                "邮件服务未配置，无法发送验证码；请联系管理员在设置中填写 SMTP",
-                code="email_not_configured",
-                status=503,
-            )
-
-        code = new_reset_code()
-        expires_at = (now + timedelta(minutes=self._settings.reset_code_ttl_minutes)).isoformat()
-        self._repository.create_reset_code(
-            user_id=user.user_id,
-            digest=reset_code_digest(user.user_id, code),
-            created_at=now.isoformat(),
-            expires_at=expires_at,
-        )
-
-        try:
-            await self._email_service.send_reset_code(  # type: ignore[attr-defined]
-                to=user.email,
+        return await self._issue_and_send_code(
+            user,
+            purpose=PURPOSE_PASSWORD_RESET,
+            recipient=user.email,
+            target=None,
+            send=lambda code: self._email_service.send_reset_code(  # type: ignore[union-attr]
+                to=user.email or "",
                 code=code,
                 minutes=self._settings.reset_code_ttl_minutes,
-            )
-        except EmailNotConfiguredError as exc:
-            self._repository.delete_reset_code(user.user_id)
-            raise AuthError(
-                getattr(exc, "message", None) or "邮件服务未配置，无法发送验证码",
-                code="email_not_configured",
-                status=503,
-            ) from exc
-        except EmailError as exc:
-            self._repository.delete_reset_code(user.user_id)
-            raise AuthError(
-                getattr(exc, "message", None) or "验证码发送失败，请稍后重试",
-                code=str(getattr(exc, "error_type", "email_delivery_failed")),
-                status=502,
-            ) from exc
-        except Exception:
-            # 发送失败时清掉验证码，避免留下用户收不到的码占住冷却窗口
-            self._repository.delete_reset_code(user.user_id)
-            raise
-        return ResetRequestOutcome(sent=True, email_hint=_mask_email(user.email))
+            ),
+        )
 
     def confirm_reset(self, account: str, code: str, new_password: str) -> None:
         user = self._repository.get_by_username(account) or self._repository.get_by_email(account)
         if user is None:
             raise AuthError("验证码无效或已过期", code="invalid_code", status=400)
 
-        record = self._repository.get_reset_code(user.user_id)
-        if record is None or record["used_at"]:
-            raise AuthError("验证码无效或已过期，请重新获取", code="invalid_code", status=400)
-
-        if int(record["attempts"]) >= self._settings.reset_code_max_attempts:
-            raise AuthError("错误次数过多，请重新获取验证码", code="too_many_attempts", status=429)
-
-        try:
-            expired = datetime.fromisoformat(str(record["expires_at"])) <= datetime.now(UTC)
-        except ValueError:
-            expired = True
-        if expired:
-            raise AuthError("验证码已过期，请重新获取", code="code_expired", status=400)
-
-        if reset_code_digest(user.user_id, (code or "").strip()) != record["code_hash"]:
-            self._repository.bump_reset_attempts(user.user_id)
-            raise AuthError("验证码不正确", code="invalid_code", status=400)
+        self._validate_email_code(user.user_id, PURPOSE_PASSWORD_RESET, code)
 
         try:
             self._repository.update_credentials(
@@ -422,8 +465,103 @@ class AuthService:
         except PasswordError as exc:
             raise AuthError(str(exc), code="weak_password", status=400) from exc
 
-        self._repository.consume_reset_code(user.user_id, utc_now())
+        self._repository.consume_email_code(user.user_id, PURPOSE_PASSWORD_RESET, utc_now())
         self._repository.delete_tokens_for_user(user.user_id)
+
+    async def request_email_login(self, email: str) -> EmailCodeOutcome | None:
+        """验证码登录：往绑定邮箱发码。
+
+        邮箱未绑定账号 / 账号停用时同样返回 None，由 API 层统一提示，避免枚举。
+        """
+        address = (email or "").strip()
+        user = self._repository.get_by_email(address) if address else None
+        if user is None or not user.is_active or not user.email:
+            return None
+        return await self._issue_and_send_code(
+            user,
+            purpose=PURPOSE_EMAIL_LOGIN,
+            recipient=user.email,
+            target=None,
+            send=lambda code: self._email_service.send_login_code(  # type: ignore[union-attr]
+                to=user.email or "",
+                code=code,
+                minutes=self._settings.reset_code_ttl_minutes,
+            ),
+        )
+
+    def confirm_email_login(self, email: str, code: str) -> LoginResult:
+        """验证码登录：验证通过后签发与密码登录同一套令牌。"""
+        address = (email or "").strip()
+        user = self._repository.get_by_email(address) if address else None
+        if user is None:
+            raise AuthError("验证码无效或已过期，请重新获取", code="invalid_code", status=400)
+
+        self._validate_email_code(user.user_id, PURPOSE_EMAIL_LOGIN, code)
+        if not user.is_active:
+            raise AuthError("该账号已被停用，请联系管理员", code="account_disabled", status=403)
+
+        self._repository.consume_email_code(user.user_id, PURPOSE_EMAIL_LOGIN, utc_now())
+        return self._issue_token(user)
+
+    async def request_bind_email(
+        self, user_id: str, email: str, current_password: str
+    ) -> EmailCodeOutcome:
+        """绑定 / 更换邮箱：验证当前密码与占用后，往**新邮箱**发验证码。"""
+        user = self._repository.get_by_id(user_id)
+        if user is None:
+            raise AuthError("成员不存在", code="not_found", status=404)
+
+        stored = self._repository.get_password_hash(user_id)
+        if not verify_password((current_password or "").strip(), stored):
+            raise AuthError("当前密码不正确", code="invalid_credentials", status=400)
+
+        target = _normalize_email(email)
+        if target is None:
+            raise AuthError("请输入邮箱", code="invalid_input", status=400)
+        if user.email and target.lower() == user.email.strip().lower():
+            raise AuthError("新邮箱与当前邮箱相同", code="same_email", status=400)
+        existing = self._repository.get_by_email(target)
+        if existing is not None and existing.user_id != user_id:
+            raise AuthError("邮箱已被占用", code="email_taken", status=409)
+
+        return await self._issue_and_send_code(
+            user,
+            purpose=PURPOSE_BIND_EMAIL,
+            recipient=target,
+            target=target.lower(),
+            send=lambda code: self._email_service.send_bind_email_code(  # type: ignore[union-attr]
+                to=target,
+                code=code,
+                minutes=self._settings.reset_code_ttl_minutes,
+            ),
+        )
+
+    def confirm_bind_email(self, user_id: str, email: str, code: str) -> UserRecord:
+        """校验验证码后写入新邮箱。
+
+        验证码先于「邮箱是否被占用」检查：拿到码才谈得上占用，避免借该接口枚举。
+        """
+        user = self._repository.get_by_id(user_id)
+        if user is None:
+            raise AuthError("成员不存在", code="not_found", status=404)
+
+        target = _normalize_email(email)
+        if target is None:
+            raise AuthError("请输入邮箱", code="invalid_input", status=400)
+        if user.email and target.lower() == user.email.strip().lower():
+            raise AuthError("新邮箱与当前邮箱相同", code="same_email", status=400)
+
+        self._validate_email_code(user_id, PURPOSE_BIND_EMAIL, code, target=target.lower())
+
+        existing = self._repository.get_by_email(target)
+        if existing is not None and existing.user_id != user_id:
+            raise AuthError("邮箱已被占用", code="email_taken", status=409)
+
+        self._repository.update_profile(user_id, email=target)
+        self._repository.consume_email_code(user_id, PURPOSE_BIND_EMAIL, utc_now())
+        refreshed = self._repository.get_by_id(user_id)
+        assert refreshed is not None
+        return refreshed
 
     # ---------- 成员管理 ----------
 
@@ -475,7 +613,17 @@ class AuthService:
             if self._repository.count_admins() <= 1:
                 raise AuthError("至少保留一名管理员", code="last_admin", status=400)
 
-        self._repository.update_profile(user_id, display_name=display_name, email=email)
+        resolved_email = email
+        if email is not None:
+            normalized = _normalize_email(email)
+            # 空串表示清空邮箱（update_profile 里 "" 会写成 NULL）
+            resolved_email = normalized or ""
+            if normalized:
+                owner = self._repository.get_by_email(normalized)
+                if owner is not None and owner.user_id != user_id:
+                    raise AuthError("邮箱已被占用", code="email_taken", status=409)
+
+        self._repository.update_profile(user_id, display_name=display_name, email=resolved_email)
         if role in (ROLE_ADMIN, ROLE_MEMBER) and role != user.role:
             self._repository.set_role(user_id, role)
         if status in (STATUS_ACTIVE, STATUS_DISABLED) and status != user.status:

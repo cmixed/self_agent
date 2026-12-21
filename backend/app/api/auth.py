@@ -1,8 +1,8 @@
-"""登录、注册、登出、改密与邮箱验证码重置接口。
+"""登录、注册、登出、改密、验证码登录、邮箱绑定与重置接口。
 
 约定：
 - 除 ``/api/auth/login``、``/api/auth/register``、``/api/auth/config``、
-  ``/api/auth/reset/*`` 外，其余接口都需要登录态。
+  ``/api/auth/reset/*``、``/api/auth/email-login/*`` 外，其余接口都需要登录态。
 - 错误一律用 HTTP 状态码 + ``detail`` 文案，前端 ``ApiError`` 直接展示。
 """
 
@@ -17,22 +17,26 @@ from app.api.deps import (
     get_current_user,
 )
 from app.auth.passwords import MIN_PASSWORD_LENGTH
-from app.auth.service import AuthError
+from app.auth.service import AuthError, EmailCodeOutcome
 from app.core.config import get_settings
 from app.core.logging import get_logger
 from app.memory.users import UserRecord
 from app.models.auth_schemas import (
     AuthConfigResponse,
+    BindEmailConfirmRequest,
+    BindEmailRequest,
     ChangePasswordRequest,
     DeleteAccountRequest,
     DeleteAccountResponse,
+    EmailCodeRequestResponse,
+    EmailLoginConfirmRequest,
+    EmailLoginRequest,
     LoginRequest,
     LoginResponse,
     MemberOut,
     RegisterRequest,
     ResetConfirmRequest,
     ResetRequestRequest,
-    ResetRequestResponse,
 )
 from app.services.account_service import AccountService
 from app.services.avatar_service import AvatarService
@@ -59,13 +63,34 @@ def _http_error(exc: AuthError) -> HTTPException:
     return HTTPException(status_code=exc.status, detail=exc.message)
 
 
+def _code_response(
+    outcome: EmailCodeOutcome | None, *, generic_message: str
+) -> EmailCodeRequestResponse:
+    """验证码请求结果 → 响应。``None`` = 账号 / 邮箱不可用，统一给通用提示。"""
+    if outcome is None:
+        return EmailCodeRequestResponse(sent=False, email_hint=None, message=generic_message)
+    if not outcome.sent:
+        return EmailCodeRequestResponse(
+            sent=False,
+            email_hint=None,
+            message=f"发送过于频繁，请 {outcome.retry_after} 秒后重试",
+            retry_after=outcome.retry_after,
+        )
+    return EmailCodeRequestResponse(
+        sent=True,
+        email_hint=outcome.email_hint,
+        message=f"验证码已发送至 {outcome.email_hint}",
+    )
+
+
 @router.get("/config", response_model=AuthConfigResponse)
 async def auth_config() -> AuthConfigResponse:
-    """公开的认证能力开关：登录页据此决定是否展示注册 / 找回密码入口。"""
+    """公开的认证能力开关：登录页据此决定是否展示注册 / 验证码 / 找回密码入口。"""
     settings = get_settings()
     return AuthConfigResponse(
         registration_enabled=settings.auth_allow_registration,
         password_reset_enabled=settings.smtp_configured,
+        email_code_enabled=settings.smtp_configured,
         min_password_length=MIN_PASSWORD_LENGTH,
     )
 
@@ -128,31 +153,17 @@ async def change_password(
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
-@router.post("/reset/request", response_model=ResetRequestResponse)
-async def request_reset(payload: ResetRequestRequest) -> ResetRequestResponse:
-    """发送验证码。账号不存在时同样返回成功提示，避免枚举账号。"""
+@router.post("/reset/request", response_model=EmailCodeRequestResponse)
+async def request_reset(payload: ResetRequestRequest) -> EmailCodeRequestResponse:
+    """发送找回密码验证码。账号不存在时同样返回成功提示，避免枚举账号。"""
     service = build_auth_service()
     try:
         outcome = await service.request_reset(payload.account)
     except AuthError as exc:
         raise _http_error(exc) from exc
-    if outcome is None:
-        return ResetRequestResponse(
-            sent=False,
-            email_hint=None,
-            message="如果该账号已绑定邮箱，验证码已发送；未绑定邮箱请联系管理员重置",
-        )
-    if not outcome.sent:
-        return ResetRequestResponse(
-            sent=False,
-            email_hint=None,
-            message=f"发送过于频繁，请 {outcome.retry_after} 秒后重试",
-            retry_after=outcome.retry_after,
-        )
-    return ResetRequestResponse(
-        sent=True,
-        email_hint=outcome.email_hint,
-        message=f"验证码已发送至 {outcome.email_hint}",
+    return _code_response(
+        outcome,
+        generic_message="如果该账号已绑定邮箱，验证码已发送；未绑定邮箱请联系管理员重置",
     )
 
 
@@ -163,6 +174,60 @@ async def confirm_reset(payload: ResetConfirmRequest) -> Response:
     except AuthError as exc:
         raise _http_error(exc) from exc
     return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.post("/email-login/request", response_model=EmailCodeRequestResponse)
+async def request_email_login(payload: EmailLoginRequest) -> EmailCodeRequestResponse:
+    """发送邮箱登录验证码。邮箱未绑定账号时也返回通用提示，避免枚举。"""
+    service = build_auth_service()
+    try:
+        outcome = await service.request_email_login(payload.email)
+    except AuthError as exc:
+        raise _http_error(exc) from exc
+    return _code_response(outcome, generic_message="如果该邮箱已绑定账号，验证码已发送")
+
+
+@router.post("/email-login/confirm", response_model=LoginResponse)
+async def confirm_email_login(payload: EmailLoginConfirmRequest) -> LoginResponse:
+    """邮箱验证码登录：成功返回与密码登录相同的令牌与成员信息。"""
+    service = build_auth_service()
+    try:
+        result = service.confirm_email_login(payload.email, payload.code)
+    except AuthError as exc:
+        raise _http_error(exc) from exc
+    return LoginResponse(
+        token=result.token, expires_at=result.expires_at, user=to_member(result.user)
+    )
+
+
+@router.post("/email/request", response_model=EmailCodeRequestResponse)
+async def request_bind_email(
+    payload: BindEmailRequest,
+    user: UserRecord = Depends(get_current_user),
+) -> EmailCodeRequestResponse:
+    """绑定 / 更换邮箱：验证当前密码后，往新邮箱发送验证码。"""
+    service = build_auth_service()
+    try:
+        outcome = await service.request_bind_email(
+            user.user_id, payload.email, payload.current_password
+        )
+    except AuthError as exc:
+        raise _http_error(exc) from exc
+    return _code_response(outcome, generic_message="邮箱不可用，无法发送验证码")
+
+
+@router.post("/email/confirm", response_model=MemberOut)
+async def confirm_bind_email(
+    payload: BindEmailConfirmRequest,
+    user: UserRecord = Depends(get_current_user),
+) -> MemberOut:
+    """校验验证码并把邮箱写入当前账号。"""
+    service = build_auth_service()
+    try:
+        updated = service.confirm_bind_email(user.user_id, payload.email, payload.code)
+    except AuthError as exc:
+        raise _http_error(exc) from exc
+    return to_member(updated)
 
 
 @router.delete("/account", response_model=DeleteAccountResponse)

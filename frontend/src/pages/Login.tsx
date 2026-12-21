@@ -11,12 +11,15 @@ import {
   getAutoLogin,
   listSavedAccounts,
   login,
+  loginWithEmailCode,
   register,
   rememberAccount,
+  requestEmailLogin,
   requestPasswordReset,
 } from '../services/auth'
 import type { AuthConfig, SavedAccount } from '../services/auth'
 import { APP_VERSION, BRAND_NAME } from '../theme/config'
+import { isValidEmail } from '../utils/email'
 
 interface LoginValues {
   account: string
@@ -42,12 +45,17 @@ interface ResetValues {
   confirm_password: string
 }
 
-type Mode = 'login' | 'register' | 'reset'
+interface CodeLoginValues {
+  email: string
+  code: string
+}
+
+type Mode = 'login' | 'code' | 'register' | 'reset'
 
 /** 与后端默认冷却一致；真正剩余时间以后端 retry_after 为准 */
 const RESEND_COOLDOWN_SECONDS = 60
 
-/** 登录页：账号密码登录；已保存账号可上下键选择；支持自助注册与邮箱验证码找回。 */
+/** 登录页：账号密码登录 / 邮箱验证码登录；已保存账号可上下键选择；支持自助注册与找回密码。 */
 export default function LoginPage({ onSuccess }: { onSuccess: () => void }) {
   const { message } = App.useApp()
   const [mode, setMode] = useState<Mode>('login')
@@ -57,6 +65,7 @@ export default function LoginPage({ onSuccess }: { onSuccess: () => void }) {
   const [hint, setHint] = useState('')
   const [cooldown, setCooldown] = useState(0)
   const [form] = Form.useForm<LoginValues>()
+  const [codeForm] = Form.useForm<CodeLoginValues>()
   const [registerForm] = Form.useForm<RegisterValues>()
   const [resetForm] = Form.useForm<ResetValues>()
   const [accounts, setAccounts] = useState<SavedAccount[]>(() => listSavedAccounts())
@@ -89,6 +98,9 @@ export default function LoginPage({ onSuccess }: { onSuccess: () => void }) {
 
   const modeOptions = useMemo(() => {
     const options: Array<{ label: string; value: Mode }> = [{ label: '登录', value: 'login' }]
+    if (authConfig?.email_code_enabled !== false) {
+      options.push({ label: '验证码登录', value: 'code' })
+    }
     if (authConfig?.registration_enabled !== false) {
       options.push({ label: '注册', value: 'register' })
     }
@@ -210,6 +222,53 @@ export default function LoginPage({ onSuccess }: { onSuccess: () => void }) {
     }
   }
 
+  const handleSendLoginCode = async () => {
+    const email = ((codeForm.getFieldValue('email') as string | undefined) ?? '').trim()
+    if (!email) {
+      message.warning('请先填写邮箱')
+      return
+    }
+    if (!isValidEmail(email)) {
+      message.warning('邮箱格式不正确')
+      return
+    }
+    if (cooldown > 0) return
+    setSendingCode(true)
+    try {
+      const result = await requestEmailLogin(email)
+      setHint(result.message)
+      setCodeSent(true)
+      if (result.retry_after > 0) {
+        setCooldown(result.retry_after)
+        message.info(result.message)
+      } else {
+        setCooldown(RESEND_COOLDOWN_SECONDS)
+        message.success(result.message)
+      }
+    } catch (error) {
+      message.error(error instanceof Error ? error.message : '发送失败')
+    } finally {
+      setSendingCode(false)
+    }
+  }
+
+  const handleEmailCodeLogin = async (values: CodeLoginValues) => {
+    const email = values.email.trim()
+    setSubmitting(true)
+    try {
+      const result = await loginWithEmailCode(email, values.code.trim())
+      // 与密码登录一样记下账号（不存密码）：下次可直接补发验证码或改用密码
+      rememberAccount(email, { user: result.user })
+      setAccounts(listSavedAccounts())
+      message.success('登录成功')
+      onSuccess()
+    } catch (error) {
+      message.error(error instanceof Error ? error.message : '登录失败')
+    } finally {
+      setSubmitting(false)
+    }
+  }
+
   return (
     <div className="login-shell">
       <Card className="login-card" variant="borderless">
@@ -232,6 +291,8 @@ export default function LoginPage({ onSuccess }: { onSuccess: () => void }) {
             setMode(value)
             setHint('')
             setCodeSent(false)
+            // 冷却按用途各自计时（找回 / 登录 / 绑定互不占用），切模式时清本地倒计时
+            setCooldown(0)
           }}
         />
 
@@ -292,6 +353,84 @@ export default function LoginPage({ onSuccess }: { onSuccess: () => void }) {
               登录
             </Button>
           </Form>
+        ) : mode === 'code' ? (
+          <Form<CodeLoginValues>
+            form={codeForm}
+            layout="vertical"
+            onFinish={handleEmailCodeLogin}
+            requiredMark={false}
+            initialValues={{ email: preferred?.account ?? '' }}
+          >
+            {authConfig?.email_code_enabled === false ? (
+              <Alert
+                type="warning"
+                showIcon
+                className="login-alert"
+                message="邮件服务尚未配置"
+                description="暂时无法发送验证码，请改用账号密码登录，或联系管理员配置 SMTP。"
+              />
+            ) : null}
+            <Form.Item
+              name="email"
+              label="邮箱"
+              rules={[
+                { required: true, message: '请输入邮箱' },
+                {
+                  validator: (_, value: string) =>
+                    !value || isValidEmail(value)
+                      ? Promise.resolve()
+                      : Promise.reject(new Error('邮箱格式不正确')),
+                },
+              ]}
+            >
+              <Input
+                size="large"
+                prefix={<MailOutlined />}
+                placeholder="绑定账号的邮箱"
+                autoComplete="email"
+              />
+            </Form.Item>
+            <Form.Item label="验证码">
+              <div className="login-code-row">
+                <Form.Item
+                  name="code"
+                  noStyle
+                  rules={[{ required: true, message: '请输入验证码' }]}
+                >
+                  <Input
+                    size="large"
+                    prefix={<MailOutlined />}
+                    placeholder="6 位验证码"
+                    maxLength={6}
+                    autoComplete="one-time-code"
+                  />
+                </Form.Item>
+                <Button
+                  size="large"
+                  onClick={handleSendLoginCode}
+                  loading={sendingCode}
+                  disabled={cooldown > 0 || authConfig?.email_code_enabled === false}
+                >
+                  {cooldown > 0 ? `${cooldown}s 后重发` : codeSent ? '重新发送' : '发送验证码'}
+                </Button>
+              </div>
+            </Form.Item>
+            {hint ? (
+              <Typography.Text type="secondary" className="login-options__hint">
+                {hint}
+              </Typography.Text>
+            ) : null}
+            <Button
+              type="primary"
+              htmlType="submit"
+              size="large"
+              block
+              loading={submitting}
+              disabled={authConfig?.email_code_enabled === false}
+            >
+              登录
+            </Button>
+          </Form>
         ) : mode === 'register' ? (
           <Form<RegisterValues>
             form={registerForm}
@@ -332,13 +471,13 @@ export default function LoginPage({ onSuccess }: { onSuccess: () => void }) {
             </Form.Item>
             <Form.Item
               name="email"
-              label="邮箱（可选，用于找回密码）"
+              label="邮箱（可选，用于验证码登录与找回密码）"
               rules={[{ type: 'email', message: '邮箱格式不正确' }]}
             >
               <Input
                 size="large"
                 prefix={<MailOutlined />}
-                placeholder="不填则忘记密码需联系管理员"
+                placeholder="不填则只能用账密登录、忘记密码需联系管理员"
                 autoComplete="email"
               />
             </Form.Item>

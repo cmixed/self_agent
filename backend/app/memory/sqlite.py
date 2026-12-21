@@ -46,7 +46,6 @@ CREATE TABLE IF NOT EXISTS auth_tokens (
 CREATE INDEX IF NOT EXISTS idx_auth_tokens_user ON auth_tokens(user_id);
 CREATE INDEX IF NOT EXISTS idx_auth_tokens_expires ON auth_tokens(expires_at);
 
--- 邮箱验证码重置：一账号一条，发新码即作废旧码
 -- 对外接口密钥：只存 sha256 摘要；吊销后保留记录便于追溯
 CREATE TABLE IF NOT EXISTS api_keys (
     key_id       TEXT PRIMARY KEY,
@@ -61,13 +60,19 @@ CREATE TABLE IF NOT EXISTS api_keys (
 CREATE INDEX IF NOT EXISTS idx_api_keys_user ON api_keys(user_id);
 
 
-CREATE TABLE IF NOT EXISTS password_reset_codes (
-    user_id    TEXT PRIMARY KEY,
+-- 邮箱验证码：同一账号同一用途（找回密码 / 验证码登录 / 绑定邮箱）只保留最新一条，
+-- 发新码即作废旧码；摘要绑定 user_id + purpose，换用途复用无效。
+-- target 只在「绑定 / 更换邮箱」时有值：验证码只对发出时填的那个邮箱生效。
+CREATE TABLE IF NOT EXISTS auth_email_codes (
+    user_id    TEXT NOT NULL,
+    purpose    TEXT NOT NULL,
     code_hash  TEXT NOT NULL,
+    target     TEXT,
     created_at TEXT NOT NULL,
     expires_at TEXT NOT NULL,
     used_at    TEXT,
-    attempts   INTEGER NOT NULL DEFAULT 0
+    attempts   INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (user_id, purpose)
 );
 
 CREATE TABLE IF NOT EXISTS user_preferences (
@@ -381,7 +386,7 @@ _BACKFILL_OLLAMA_FLAVOR = (
 USER_ID_REFERENCES: tuple[tuple[str, str, str], ...] = (
     ("auth_tokens", "user_id", ""),
     ("api_keys", "user_id", ""),
-    ("password_reset_codes", "user_id", ""),
+    ("auth_email_codes", "user_id", ""),
     ("user_preferences", "user_id", ""),
     ("tasks", "user_id", ""),
     ("memories", "user_id", ""),
@@ -502,6 +507,9 @@ class SqliteDatabase:
             if column not in columns:
                 connection.execute(ddl)
         connection.execute(_BACKFILL_OLLAMA_FLAVOR)
+        # 旧 password_reset_codes 只装找回密码用的码：新表把用途并进主键、摘要绑定用途，
+        # 旧码已无法校验；验证码 10 分钟即过期，直接弃用旧表（用户重发即可）。
+        connection.execute("DROP TABLE IF EXISTS password_reset_codes")
         # 用户名唯一：必须在补列之后建（旧库此时才有该列）；NULL 允许重复
         connection.execute(
             "CREATE UNIQUE INDEX IF NOT EXISTS idx_users_username ON users(username)"

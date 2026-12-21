@@ -286,6 +286,52 @@ class EmailService:
 
     async def send_reset_code(self, *, to: str, code: str, minutes: int) -> None:
         """发送密码重置验证码（纯文本，无附件）。"""
+        await self._send_code_email(
+            to=to,
+            code=code,
+            minutes=minutes,
+            subject="密码重置验证码",
+            intro="你正在重置「团队知识库助手」的登录密码。",
+            footer="如果这不是你本人的操作，请忽略本邮件，并联系管理员检查账号。",
+            event="email_reset_code_sent",
+        )
+
+    async def send_login_code(self, *, to: str, code: str, minutes: int) -> None:
+        """发送邮箱验证码登录的验证码（纯文本，无附件）。"""
+        await self._send_code_email(
+            to=to,
+            code=code,
+            minutes=minutes,
+            subject="登录验证码",
+            intro="你正在使用邮箱验证码登录「团队知识库助手」。",
+            footer="如果这不是你本人的操作，请忽略本邮件，并尽快检查账号安全设置。",
+            event="email_login_code_sent",
+        )
+
+    async def send_bind_email_code(self, *, to: str, code: str, minutes: int) -> None:
+        """发送绑定 / 更换邮箱的验证码——收件地址是**要绑定的新邮箱**。"""
+        await self._send_code_email(
+            to=to,
+            code=code,
+            minutes=minutes,
+            subject="绑定邮箱验证码",
+            intro="你正在为「团队知识库助手」账号绑定或更换登录邮箱。",
+            footer="如果这不是你本人的操作，请忽略本邮件，并检查账号是否被他人登录。",
+            event="email_bind_code_sent",
+        )
+
+    async def _send_code_email(
+        self,
+        *,
+        to: str,
+        code: str,
+        minutes: int,
+        subject: str,
+        intro: str,
+        footer: str,
+        event: str,
+    ) -> None:
+        """验证码邮件的公共发送流程：配置检查、纯文本正文、错误分类与日志。"""
         settings = self._settings
         if not settings.smtp_configured:
             raise EmailNotConfiguredError(
@@ -295,7 +341,7 @@ class EmailService:
         recipient = normalize_recipient(to)
 
         message = EmailMessage()
-        message["Subject"] = f"【{settings.smtp_from_name}】密码重置验证码"
+        message["Subject"] = f"【{settings.smtp_from_name}】{subject}"
         message["From"] = formataddr(
             (
                 _clean_header(settings.smtp_from_name, limit=40, fallback="Agent"),
@@ -306,12 +352,12 @@ class EmailService:
         message.set_content(
             "\n".join(
                 [
-                    "你正在重置「团队知识库助手」的登录密码。",
+                    intro,
                     "",
                     f"验证码：{code}",
                     f"有效期：{minutes} 分钟；连续输错 5 次将作废。",
                     "",
-                    "如果这不是你本人的操作，请忽略本邮件，并联系管理员检查账号。",
+                    footer,
                 ]
             )
         )
@@ -334,7 +380,7 @@ class EmailService:
 
         logger.info(
             "验证码已发送",
-            extra={"event": "email_reset_code_sent", "status": "ok", "to": mask_email(recipient)},
+            extra={"event": event, "status": "ok", "to": mask_email(recipient)},
         )
 
     async def _reserve(self, key: tuple[str, str, str]) -> None:

@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vite-plus/test'
 
 import {
   clearSession,
+  confirmBindEmail,
   fetchAuthConfig,
   forgetAccount,
   forgetAccountPassword,
@@ -10,8 +11,11 @@ import {
   getToken,
   listSavedAccounts,
   login,
+  loginWithEmailCode,
   register,
   rememberAccount,
+  requestBindEmail,
+  requestEmailLogin,
   setAutoLogin,
 } from './auth'
 
@@ -120,6 +124,7 @@ describe('注册与认证配置', () => {
             JSON.stringify({
               registration_enabled: false,
               password_reset_enabled: true,
+              email_code_enabled: true,
               min_password_length: 8,
             }),
           ),
@@ -128,8 +133,96 @@ describe('注册与认证配置', () => {
     expect(await fetchAuthConfig()).toEqual({
       registration_enabled: false,
       password_reset_enabled: true,
+      email_code_enabled: true,
       min_password_length: 8,
     })
+  })
+})
+
+describe('邮箱验证码登录与邮箱绑定', () => {
+  it('验证码登录成功后写入令牌与用户缓存', async () => {
+    const fetchMock = vi.fn(
+      async () =>
+        new Response(JSON.stringify({ token: 'code-tok', expires_at: '', user: member('alice') }), {
+          status: 200,
+        }),
+    )
+    vi.stubGlobal('fetch', fetchMock)
+
+    const result = await loginWithEmailCode('alice@example.com', '123456')
+
+    expect(result.token).toBe('code-tok')
+    expect(localStorage.getItem(TOKEN_KEY)).toBe('code-tok')
+    const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit]
+    expect(url).toBe('/api/auth/email-login/confirm')
+    expect(init.body).toBe(JSON.stringify({ email: 'alice@example.com', code: '123456' }))
+  })
+
+  it('发送登录验证码走公开接口，不附带令牌', async () => {
+    localStorage.setItem(TOKEN_KEY, 'stale')
+    const fetchMock = vi.fn(
+      async () =>
+        new Response(
+          JSON.stringify({
+            sent: true,
+            email_hint: 'al***@example.com',
+            message: '验证码已发送至 al***@example.com',
+            retry_after: 0,
+          }),
+        ),
+    )
+    vi.stubGlobal('fetch', fetchMock)
+
+    const result = await requestEmailLogin('alice@example.com')
+
+    expect(result.sent).toBe(true)
+    const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit]
+    expect(url).toBe('/api/auth/email-login/request')
+    expect(init.body).toBe(JSON.stringify({ email: 'alice@example.com' }))
+    expect(new Headers(init.headers).has('Authorization')).toBe(false)
+  })
+
+  it('绑定邮箱发码带上令牌与当前密码', async () => {
+    localStorage.setItem(TOKEN_KEY, 'tok')
+    const fetchMock = vi.fn(
+      async () =>
+        new Response(
+          JSON.stringify({
+            sent: true,
+            email_hint: 'ne***@example.com',
+            message: '验证码已发送至 ne***@example.com',
+            retry_after: 0,
+          }),
+        ),
+    )
+    vi.stubGlobal('fetch', fetchMock)
+
+    await requestBindEmail('new@example.com', 'current-pw')
+
+    const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit]
+    expect(url).toBe('/api/auth/email/request')
+    expect(init.method).toBe('POST')
+    expect(init.body).toBe(
+      JSON.stringify({ email: 'new@example.com', current_password: 'current-pw' }),
+    )
+    expect(new Headers(init.headers).get('Authorization')).toBe('Bearer tok')
+  })
+
+  it('确认绑定后返回成员并刷新本地缓存', async () => {
+    localStorage.setItem(TOKEN_KEY, 'tok')
+    const updated = { ...member('alice'), email: 'new@example.com' }
+    const fetchMock = vi.fn(async () => new Response(JSON.stringify(updated), { status: 200 }))
+    vi.stubGlobal('fetch', fetchMock)
+
+    const result = await confirmBindEmail('new@example.com', '654321')
+
+    expect(result.email).toBe('new@example.com')
+    expect(JSON.parse(localStorage.getItem(USER_KEY) ?? '{}')).toMatchObject({
+      email: 'new@example.com',
+    })
+    const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit]
+    expect(url).toBe('/api/auth/email/confirm')
+    expect(init.body).toBe(JSON.stringify({ email: 'new@example.com', code: '654321' }))
   })
 })
 

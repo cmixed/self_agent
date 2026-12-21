@@ -49,7 +49,7 @@ export interface LoginResponse {
   user: Member
 }
 
-export interface ResetRequestResponse {
+export interface EmailCodeResponse {
   sent: boolean
   email_hint: string | null
   message: string
@@ -60,6 +60,8 @@ export interface ResetRequestResponse {
 export interface AuthConfig {
   registration_enabled: boolean
   password_reset_enabled: boolean
+  /** 邮件服务是否可用：验证码登录 / 绑定邮箱 / 找回密码共用同一 SMTP 配置 */
+  email_code_enabled: boolean
   min_password_length: number
 }
 
@@ -362,7 +364,7 @@ export async function changePassword(oldPassword: string, newPassword: string): 
   })
 }
 
-export async function requestPasswordReset(account: string): Promise<ResetRequestResponse> {
+export async function requestPasswordReset(account: string): Promise<EmailCodeResponse> {
   const response = await fetch(`${API_BASE}/auth/reset/request`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -371,7 +373,7 @@ export async function requestPasswordReset(account: string): Promise<ResetReques
   if (!response.ok) {
     throw await toError(response)
   }
-  return (await response.json()) as ResetRequestResponse
+  return (await response.json()) as EmailCodeResponse
 }
 
 export async function confirmPasswordReset(
@@ -387,6 +389,61 @@ export async function confirmPasswordReset(
   if (!response.ok) {
     throw await toError(response)
   }
+}
+
+// ---------- 邮箱验证码登录与邮箱绑定 ----------
+
+/** 发送邮箱登录验证码。未绑定账号的邮箱也返回通用提示（不暴露账号是否存在）。 */
+export async function requestEmailLogin(email: string): Promise<EmailCodeResponse> {
+  const response = await fetch(`${API_BASE}/auth/email-login/request`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ email }),
+  })
+  if (!response.ok) {
+    throw await toError(response)
+  }
+  return (await response.json()) as EmailCodeResponse
+}
+
+/** 验证码登录：成功后与密码登录走同一套令牌持久化。 */
+export async function loginWithEmailCode(
+  email: string,
+  code: string,
+  options: { autoLogin?: boolean } = {},
+): Promise<LoginResponse> {
+  const response = await fetch(`${API_BASE}/auth/email-login/confirm`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ email, code }),
+  })
+  if (!response.ok) {
+    throw await toError(response)
+  }
+  const data = (await response.json()) as LoginResponse
+  persist(data.token, data.user, options.autoLogin ?? getAutoLogin())
+  return data
+}
+
+/** 绑定 / 更换邮箱：验证当前密码后，验证码发往新邮箱。 */
+export async function requestBindEmail(
+  email: string,
+  currentPassword: string,
+): Promise<EmailCodeResponse> {
+  return requestJson<EmailCodeResponse>('/auth/email/request', {
+    method: 'POST',
+    body: JSON.stringify({ email, current_password: currentPassword }),
+  })
+}
+
+/** 校验验证码并写入新邮箱；成功返回最新成员并刷新本地缓存。 */
+export async function confirmBindEmail(email: string, code: string): Promise<Member> {
+  const user = await requestJson<Member>('/auth/email/confirm', {
+    method: 'POST',
+    body: JSON.stringify({ email, code }),
+  })
+  updateCachedUser(user)
+  return user
 }
 
 /** 自己改资料：昵称不需要密码；改登录名必须带 current_password。 */

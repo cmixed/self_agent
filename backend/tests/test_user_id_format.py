@@ -56,9 +56,9 @@ def _seed_references(connection: sqlite3.Connection, user_id: str) -> None:
         ("key", user_id, "hash", NOW),
     )
     connection.execute(
-        "INSERT INTO password_reset_codes(user_id, code_hash, created_at, expires_at) "
-        "VALUES (?, ?, ?, ?)",
-        (user_id, "code", NOW, NOW),
+        "INSERT INTO auth_email_codes(user_id, purpose, code_hash, created_at, expires_at) "
+        "VALUES (?, ?, ?, ?, ?)",
+        (user_id, "password_reset", "code", NOW, NOW),
     )
     connection.execute(
         "INSERT INTO user_preferences(user_id, key, value, updated_at) VALUES (?, ?, ?, ?)",

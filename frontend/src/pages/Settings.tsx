@@ -6,6 +6,7 @@ import {
   DeleteOutlined,
   DownloadOutlined,
   ImportOutlined,
+  MailOutlined,
   ReloadOutlined,
   SearchOutlined,
   SettingOutlined,
@@ -33,6 +34,7 @@ import type { ReactNode } from 'react'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 
 import ImportPreviewModal from '../components/ImportPreviewModal'
+import EmailBindModal from '../components/EmailBindModal'
 import PageContainer from '../components/PageContainer'
 import PageTabs from '../components/PageTabs'
 import ProfileCard from '../components/ProfileCard'
@@ -145,6 +147,7 @@ export default function SettingsPage({
 
   // --- 登录偏好与注销 ---
   const [autoLogin, setAutoLoginState] = useState(() => getAutoLogin())
+  const [emailOpen, setEmailOpen] = useState(false)
   const [deleteOpen, setDeleteOpen] = useState(false)
   const [deletePassword, setDeletePassword] = useState('')
   const [deleting, setDeleting] = useState(false)
@@ -643,8 +646,15 @@ export default function SettingsPage({
         />
         <SettingsRow
           title="邮箱"
-          description="绑定后可用于自助重置密码，由管理员在成员管理里维护。"
-          control={me?.email ? <Text>{me.email}</Text> : <Text type="secondary">未绑定</Text>}
+          description="用于验证码登录、自助找回密码与接收任务邮件。绑定或修改需验证当前密码，并向新邮箱发送验证码。"
+          control={
+            <Space size={8}>
+              {me?.email ? <Text>{me.email}</Text> : <Text type="secondary">未绑定</Text>}
+              <Button size="small" icon={<MailOutlined />} onClick={() => setEmailOpen(true)}>
+                {me?.email ? '修改邮箱' : '绑定邮箱'}
+              </Button>
+            </Space>
+          }
         />
         <SettingsRow
           title="最近登录"
@@ -753,6 +763,17 @@ export default function SettingsPage({
           />
         </Space>
       </Modal>
+
+      <EmailBindModal
+        open={emailOpen}
+        currentEmail={me?.email ?? null}
+        onCancel={() => setEmailOpen(false)}
+        onUpdated={(user) => {
+          setMe(user)
+          // 侧栏 / 顶栏头像旁读的是同一份缓存，通知外壳重渲染
+          window.dispatchEvent(new CustomEvent('app:refresh'))
+        }}
+      />
     </>
   )
 

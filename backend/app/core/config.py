@@ -74,9 +74,10 @@ class Settings(BaseSettings):
     auth_admin_email: str = ""
     # 开放注册开关：关闭后 /api/auth/register 返回 403（管理员仍可在成员页新增成员）
     auth_allow_registration: bool = True
-    # 同一账号重复发送重置验证码的最小间隔（秒）；冷却期内不重发、不报错
+    # 同一账号同一用途重复发送邮箱验证码的最小间隔（秒）；冷却期内不重发、不报错
+    # 用途：找回密码 / 验证码登录 / 绑定邮箱，三者各自冷却
     auth_reset_cooldown_seconds: int = 60
-    # 邮箱验证码重置：有效期与最大错误次数
+    # 邮箱验证码有效期与最大错误次数（三种用途共用；发新码即作废旧码）
     reset_code_ttl_minutes: int = 10
     reset_code_max_attempts: int = 5
 

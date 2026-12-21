@@ -1,6 +1,6 @@
 """成员与登录态仓储（团队版，方案A：单团队多成员）。
 
-表结构见 ``app/memory/sqlite.py``：``users`` / ``auth_tokens`` / ``password_reset_codes``。
+表结构见 ``app/memory/sqlite.py``：``users`` / ``auth_tokens`` / ``auth_email_codes``。
 本模块只负责 SQL 与行映射，业务判断放在 ``app/auth/service.py``。
 """
 
@@ -18,6 +18,11 @@ ROLE_ADMIN = "admin"
 ROLE_MEMBER = "member"
 STATUS_ACTIVE = "active"
 STATUS_DISABLED = "disabled"
+
+# 邮箱验证码用途：同一账号每个用途各自一条码、各自冷却，互不顶掉。
+PURPOSE_PASSWORD_RESET = "password_reset"
+PURPOSE_EMAIL_LOGIN = "email_login"
+PURPOSE_BIND_EMAIL = "bind_email"
 
 
 @dataclass(frozen=True)
@@ -272,55 +277,72 @@ class UserRepository:
             connection.commit()
             return int(cursor.rowcount or 0)
 
-    # ---------- 重置验证码 ----------
+    # ---------- 邮箱验证码 ----------
 
-    def create_reset_code(
-        self, *, user_id: str, digest: str, created_at: str, expires_at: str
+    def create_email_code(
+        self,
+        *,
+        user_id: str,
+        purpose: str,
+        digest: str,
+        target: str | None,
+        created_at: str,
+        expires_at: str,
     ) -> None:
+        """写入验证码；同一账号同一用途只留最新一条，发新码即作废旧码。"""
         with self._database.connect() as connection:
-            # 同一账号只保留最新一条：旧码在发新码时立即失效
-            connection.execute("DELETE FROM password_reset_codes WHERE user_id = ?", (user_id,))
             connection.execute(
-                "INSERT INTO password_reset_codes "
-                "(user_id, code_hash, created_at, expires_at, used_at, attempts) "
-                "VALUES (?, ?, ?, ?, NULL, 0)",
-                (user_id, digest, created_at, expires_at),
+                "DELETE FROM auth_email_codes WHERE user_id = ? AND purpose = ?",
+                (user_id, purpose),
+            )
+            connection.execute(
+                "INSERT INTO auth_email_codes "
+                "(user_id, purpose, code_hash, target, created_at, expires_at, used_at, attempts) "
+                "VALUES (?, ?, ?, ?, ?, ?, NULL, 0)",
+                (user_id, purpose, digest, target, created_at, expires_at),
             )
             connection.commit()
 
-    def get_reset_code(self, user_id: str) -> dict[str, Any] | None:
+    def get_email_code(self, user_id: str, purpose: str) -> dict[str, Any] | None:
         with self._database.connect() as connection:
             row = connection.execute(
-                "SELECT * FROM password_reset_codes WHERE user_id = ?", (user_id,)
+                "SELECT * FROM auth_email_codes WHERE user_id = ? AND purpose = ?",
+                (user_id, purpose),
             ).fetchone()
         if row is None:
             return None
         return {
             "code_hash": row["code_hash"],
+            "target": row["target"],
             "created_at": row["created_at"],
             "expires_at": row["expires_at"],
             "used_at": row["used_at"],
             "attempts": int(row["attempts"]),
         }
 
-    def delete_reset_code(self, user_id: str) -> None:
+    def delete_email_code(self, user_id: str, purpose: str) -> None:
         """发送失败时清掉刚写入的验证码，避免留下用户收不到的码。"""
         with self._database.connect() as connection:
-            connection.execute("DELETE FROM password_reset_codes WHERE user_id = ?", (user_id,))
-            connection.commit()
-
-    def bump_reset_attempts(self, user_id: str) -> None:
-        with self._database.connect() as connection:
             connection.execute(
-                "UPDATE password_reset_codes SET attempts = attempts + 1 WHERE user_id = ?",
-                (user_id,),
+                "DELETE FROM auth_email_codes WHERE user_id = ? AND purpose = ?",
+                (user_id, purpose),
             )
             connection.commit()
 
-    def consume_reset_code(self, user_id: str, now: str) -> None:
+    def bump_email_code_attempts(self, user_id: str, purpose: str) -> None:
         with self._database.connect() as connection:
             connection.execute(
-                "UPDATE password_reset_codes SET used_at = ? WHERE user_id = ?", (now, user_id)
+                "UPDATE auth_email_codes SET attempts = attempts + 1 "
+                "WHERE user_id = ? AND purpose = ?",
+                (user_id, purpose),
+            )
+            connection.commit()
+
+    def consume_email_code(self, user_id: str, purpose: str, now: str) -> None:
+        with self._database.connect() as connection:
+            connection.execute(
+                "UPDATE auth_email_codes SET used_at = ? WHERE user_id = ? AND purpose = ?",
+                (now, user_id, purpose),
             )
             connection.commit()
 
@@ -362,7 +384,7 @@ class UserRepository:
                 ("api_keys", "DELETE FROM api_keys WHERE user_id = ?"),
                 ("mcp_tokens", "DELETE FROM mcp_tokens WHERE user_id = ?"),
                 ("auth_tokens", "DELETE FROM auth_tokens WHERE user_id = ?"),
-                ("reset_codes", "DELETE FROM password_reset_codes WHERE user_id = ?"),
+                ("email_codes", "DELETE FROM auth_email_codes WHERE user_id = ?"),
             )
             for key, statement in deletions:
                 cursor = connection.execute(statement, (user_id,))

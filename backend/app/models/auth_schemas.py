@@ -26,6 +26,8 @@ class AuthConfigResponse(BaseModel):
 
     registration_enabled: bool
     password_reset_enabled: bool
+    # 邮件服务是否可用：验证码登录 / 绑定邮箱 / 找回密码共用同一 SMTP 配置
+    email_code_enabled: bool
     min_password_length: int
 
 
@@ -58,7 +60,9 @@ class ResetRequestRequest(BaseModel):
     account: str
 
 
-class ResetRequestResponse(BaseModel):
+class EmailCodeRequestResponse(BaseModel):
+    """验证码发送结果（找回密码 / 验证码登录 / 绑定邮箱共用同一形状）。"""
+
     sent: bool
     email_hint: str | None = None
     message: str
@@ -70,6 +74,27 @@ class ResetConfirmRequest(BaseModel):
     account: str
     code: str
     new_password: str
+
+
+class EmailLoginRequest(BaseModel):
+    email: str = Field(max_length=254, description="已绑定账号的邮箱")
+
+
+class EmailLoginConfirmRequest(BaseModel):
+    email: str = Field(max_length=254, description="已绑定账号的邮箱")
+    code: str = Field(max_length=12, description="6 位邮箱验证码")
+
+
+class BindEmailRequest(BaseModel):
+    """绑定 / 更换邮箱：需要当前密码，验证码发往新邮箱。"""
+
+    email: str = Field(max_length=254, description="要绑定或更换成的新邮箱")
+    current_password: str = Field(description="当前登录密码")
+
+
+class BindEmailConfirmRequest(BaseModel):
+    email: str = Field(max_length=254, description="与发送验证码时一致的新邮箱")
+    code: str = Field(max_length=12, description="6 位邮箱验证码")
 
 
 class CreateMemberRequest(BaseModel):

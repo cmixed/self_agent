@@ -48,10 +48,19 @@ class _FakeEmailService:
         self.error = error
         self.sent: list[tuple[str, str, int]] = []
 
-    async def send_reset_code(self, *, to: str, code: str, minutes: int) -> None:
+    async def _send(self, to: str, code: str, minutes: int) -> None:
         if self.error is not None:
             raise self.error
         self.sent.append((to, code, minutes))
+
+    async def send_reset_code(self, *, to: str, code: str, minutes: int) -> None:
+        await self._send(to, code, minutes)
+
+    async def send_login_code(self, *, to: str, code: str, minutes: int) -> None:
+        await self._send(to, code, minutes)
+
+    async def send_bind_email_code(self, *, to: str, code: str, minutes: int) -> None:
+        await self._send(to, code, minutes)
 
 
 # ---------- 注册 ----------
@@ -128,6 +137,7 @@ def test_auth_config_exposes_switches(client: TestClient) -> None:
     body = response.json()
     assert body["registration_enabled"] is True
     assert body["password_reset_enabled"] is False  # 测试环境未配置 SMTP
+    assert body["email_code_enabled"] is False  # 与 SMTP 配置同源
     assert body["min_password_length"] == 8
 
 
@@ -185,7 +195,7 @@ async def test_reset_flow_sends_code_enforces_cooldown_and_changes_password(tmp_
         service.login("alice", "old-password1")
     assert exc_info.value.code == "invalid_credentials"
     assert service.login("alice", "new-password1").user.username == "alice"
-    assert repository.get_reset_code("does-not-exist") is None
+    assert repository.get_email_code("does-not-exist", "password_reset") is None
 
 
 @pytest.mark.asyncio
@@ -203,7 +213,7 @@ async def test_reset_email_failure_clears_code_and_maps_error(tmp_path: Path) ->
         await service.request_reset("bob")
     assert not_configured.value.code == "email_not_configured"
     assert not_configured.value.status == 503
-    assert repository.get_reset_code(member.user_id) is None
+    assert repository.get_email_code(member.user_id, "password_reset") is None
 
     delivery = _FakeEmailService(EmailDeliveryError("发信失败"))
     service2, repository2 = _service(tmp_path, email_service=delivery)
@@ -217,7 +227,7 @@ async def test_reset_email_failure_clears_code_and_maps_error(tmp_path: Path) ->
         await service2.request_reset("carol")
     assert failed.value.code == "email_delivery_failed"
     assert failed.value.status == 502
-    assert repository2.get_reset_code(member2.user_id) is None
+    assert repository2.get_email_code(member2.user_id, "password_reset") is None
 
 
 def test_admin_reset_missing_member_returns_404(client: TestClient) -> None:
