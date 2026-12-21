@@ -4071,17 +4071,17 @@ html[data-theme='dark'] body {
   background: var(--ws-accent-soft);
 }
 
-.login-reserved__row {
-  display: flex;
-  align-items: baseline;
-  gap: var(--ws-space-2);
-  min-width: 0;
-}
-
 .login-reserved__label {
-  flex: 0 0 auto;
   font-size: var(--ws-font-caption);
   color: var(--ant-color-text-tertiary);
+}
+
+.login-reserved__masks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ws-space-1) var(--ws-space-4);
+  margin-top: var(--ws-space-1);
+  min-width: 0;
 }
 
 .login-reserved__mask {
@@ -4093,7 +4093,7 @@ html[data-theme='dark'] body {
 }
 
 .login-reserved__desc {
-  margin-top: var(--ws-space-1);
+  margin-top: var(--ws-space-2);
   font-size: var(--ws-font-caption);
   color: var(--ant-color-text-tertiary);
 }

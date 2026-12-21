@@ -5,6 +5,7 @@ import {
   accountLabel,
   filterSavedAccounts,
   reservedEmailOf,
+  resolveReservedHints,
   stepAccountIndex,
 } from './loginAccounts'
 
@@ -62,5 +63,14 @@ describe('已保存账号列表逻辑', () => {
     )
     // 非法邮箱值忽略
     expect(reservedEmailOf([account('dave', { email: 'not-an-email' })])).toBeUndefined()
+  })
+
+  it('预留邮箱线索优先用服务端掩码，服务端为空时退回本机邮箱掩码', () => {
+    expect(resolveReservedHints(['a***e@example.com'])).toEqual(['a***e@example.com'])
+    expect(resolveReservedHints(['a***e@example.com'], 'alice@example.com')).toEqual([
+      'a***e@example.com',
+    ])
+    expect(resolveReservedHints([], 'alice@example.com')).toEqual(['a***e@example.com'])
+    expect(resolveReservedHints([])).toEqual([])
   })
 })

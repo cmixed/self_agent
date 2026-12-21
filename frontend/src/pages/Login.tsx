@@ -6,6 +6,7 @@ import AccountPicker from '../components/AccountPicker'
 import {
   confirmPasswordReset,
   fetchAuthConfig,
+  fetchEmailLoginHints,
   forgetAccount,
   forgetAccountPassword,
   getAutoLogin,
@@ -19,8 +20,8 @@ import {
 } from '../services/auth'
 import type { AuthConfig, SavedAccount } from '../services/auth'
 import { APP_VERSION, BRAND_NAME } from '../theme/config'
-import { isValidEmail, maskEmail } from '../utils/email'
-import { reservedEmailOf } from '../utils/loginAccounts'
+import { isValidEmail } from '../utils/email'
+import { reservedEmailOf, resolveReservedHints } from '../utils/loginAccounts'
 
 interface LoginValues {
   account: string
@@ -81,6 +82,8 @@ export default function LoginPage({ onSuccess }: { onSuccess: () => void }) {
   const [resetForm] = Form.useForm<ResetValues>()
   const [accounts, setAccounts] = useState<SavedAccount[]>(() => listSavedAccounts())
   const [authConfig, setAuthConfig] = useState<AuthConfig | null>(null)
+  // 服务端返回的「预留邮箱」脱敏线索（前后几位 + 星号）；未登录也能读到，不含完整地址
+  const [serverHints, setServerHints] = useState<string[]>([])
   // 回填只做一次：用首次渲染时最近登录的那个账号，避免每输入一个字就被覆盖
   const [preferred] = useState(() => accounts[0])
   const autoLogin = Form.useWatch('autoLogin', form)
@@ -88,8 +91,26 @@ export default function LoginPage({ onSuccess }: { onSuccess: () => void }) {
   const minPasswordLength = authConfig?.min_password_length ?? 8
   const emailCodeEnabled = authConfig?.email_code_enabled !== false
   const registrationEnabled = authConfig?.registration_enabled !== false
-  // 预留邮箱的线索只从本机已保存账号来：服务端不向未登录请求回显任何账号邮箱
+  // 本机已保存账号的预留邮箱只作兜底：线索以服务端返回的已预留邮箱为准
   const reservedEmail = useMemo(() => reservedEmailOf(accounts), [accounts])
+  const reservedHints = useMemo(
+    () => resolveReservedHints(serverHints, reservedEmail),
+    [serverHints, reservedEmail],
+  )
+
+  useEffect(() => {
+    let alive = true
+    fetchEmailLoginHints()
+      .then((items) => {
+        if (alive) setServerHints(items)
+      })
+      .catch(() => {
+        // 读取失败时退回本机已保存账号的邮箱线索，不阻塞登录
+      })
+    return () => {
+      alive = false
+    }
+  }, [])
 
   useEffect(() => {
     let alive = true
@@ -384,7 +405,7 @@ export default function LoginPage({ onSuccess }: { onSuccess: () => void }) {
       <div className="login-subhead">
         <div className="login-subhead__title">邮箱验证码登录</div>
         <div className="login-subhead__desc">
-          先核对预留邮箱的前后几位，再输入完整邮箱；匹配一致才会把验证码发往该预留邮箱。
+          核对预留邮箱的前后几位，输入完整邮箱；匹配一致才会把验证码发往该预留邮箱。
         </div>
       </div>
       <Form<CodeLoginValues>
@@ -403,14 +424,18 @@ export default function LoginPage({ onSuccess }: { onSuccess: () => void }) {
             description="暂时无法发送验证码，请改用账号密码登录，或联系管理员配置 SMTP。"
           />
         ) : null}
-        {emailCodeEnabled && reservedEmail ? (
+        {emailCodeEnabled && reservedHints.length > 0 ? (
           <div className="login-reserved">
-            <div className="login-reserved__row">
-              <span className="login-reserved__label">预留邮箱</span>
-              <span className="login-reserved__mask">{maskEmail(reservedEmail)}</span>
+            <div className="login-reserved__label">预留邮箱（中间已用 * 掩盖）</div>
+            <div className="login-reserved__masks">
+              {reservedHints.map((hint) => (
+                <span key={hint} className="login-reserved__mask">
+                  {hint}
+                </span>
+              ))}
             </div>
             <div className="login-reserved__desc">
-              前后几位已保留显示，请输入完整邮箱；与预留邮箱一致后才会发送验证码。
+              请输入上面预留邮箱的完整地址；与预留邮箱匹配一致后才会发送验证码。
             </div>
           </div>
         ) : null}
@@ -430,7 +455,7 @@ export default function LoginPage({ onSuccess }: { onSuccess: () => void }) {
           <Input
             size="large"
             prefix={<MailOutlined />}
-            placeholder={reservedEmail ? '输入预留的完整邮箱' : '绑定账号的完整邮箱'}
+            placeholder={reservedHints.length > 0 ? '输入预留的完整邮箱' : '绑定账号的完整邮箱'}
             autoComplete="email"
           />
         </Form.Item>

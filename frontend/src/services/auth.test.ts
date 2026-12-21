@@ -5,6 +5,7 @@ import {
   clearSession,
   confirmBindEmail,
   fetchAuthConfig,
+  fetchEmailLoginHints,
   forgetAccount,
   forgetAccountPassword,
   getAutoLogin,
@@ -166,6 +167,23 @@ describe('邮箱验证码登录与邮箱绑定', () => {
     const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit]
     expect(url).toBe('/api/auth/email-login/confirm')
     expect(init.body).toBe(JSON.stringify({ email: 'alice@example.com', code: '123456' }))
+  })
+
+  it('读取预留邮箱脱敏线索走公开接口，不附带令牌', async () => {
+    localStorage.setItem(TOKEN_KEY, 'stale')
+    const fetchMock = vi.fn(
+      async () =>
+        new Response(JSON.stringify({ hints: ['a***e@example.com', 'b***b@example.com'] })),
+    )
+    vi.stubGlobal('fetch', fetchMock)
+
+    const hints = await fetchEmailLoginHints()
+
+    expect(hints).toEqual(['a***e@example.com', 'b***b@example.com'])
+    const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit]
+    expect(url).toBe('/api/auth/email-login/hint')
+    expect(init?.method ?? 'GET').toBe('GET')
+    expect(new Headers(init?.headers).has('Authorization')).toBe(false)
   })
 
   it('发送登录验证码走公开接口，不附带令牌', async () => {

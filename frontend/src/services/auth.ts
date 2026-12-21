@@ -398,6 +398,20 @@ export async function confirmPasswordReset(
 // ---------- 邮箱验证码登录与邮箱绑定 ----------
 
 /**
+ * 登录页验证码登录：读取「预留邮箱」的脱敏线索（公开接口，只含前后几位掩码）。
+ *
+ * 线索来自服务端已绑定邮箱的账号，换设备 / 新浏览器也能看到；接口不返回完整地址。
+ */
+export async function fetchEmailLoginHints(): Promise<string[]> {
+  const response = await fetch(`${API_BASE}/auth/email-login/hint`)
+  if (!response.ok) {
+    throw await toError(response)
+  }
+  const data = (await response.json()) as { hints?: unknown }
+  return Array.isArray(data.hints) ? data.hints.filter((item) => typeof item === 'string') : []
+}
+
+/**
  * 发送邮箱登录验证码。只有与预留邮箱（已绑定且可用的账号邮箱）完全一致才发码；
  * 不一致 / 未绑定 / 已停用统一返回 `sent=false` 且 `email_hint` 为空。
  */

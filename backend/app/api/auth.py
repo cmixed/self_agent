@@ -30,6 +30,7 @@ from app.models.auth_schemas import (
     DeleteAccountResponse,
     EmailCodeRequestResponse,
     EmailLoginConfirmRequest,
+    EmailLoginHintResponse,
     EmailLoginRequest,
     LoginRequest,
     LoginResponse,
@@ -174,6 +175,16 @@ async def confirm_reset(payload: ResetConfirmRequest) -> Response:
     except AuthError as exc:
         raise _http_error(exc) from exc
     return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.get("/email-login/hint", response_model=EmailLoginHintResponse)
+async def email_login_hint() -> EmailLoginHintResponse:
+    """公开：已预留（已绑定且可用）邮箱的脱敏线索（前后几位 + 星号）。
+
+    登录页据此提示用户输入完整邮箱，只有输入与预留邮箱一致才发码；接口只返回
+    掩码后的地址，不返回完整邮箱。
+    """
+    return EmailLoginHintResponse(hints=build_auth_service().reserved_email_hints())
 
 
 @router.post("/email-login/request", response_model=EmailCodeRequestResponse)

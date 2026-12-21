@@ -111,6 +111,22 @@ async def test_email_login_sends_code_and_issues_session_token(tmp_path: Path) -
 
 
 @pytest.mark.asyncio
+async def test_reserved_email_hints_mask_only_active_bound_accounts(tmp_path: Path) -> None:
+    service, _, _ = _service(tmp_path, email_service=_FakeEmailService())
+    alice = _member(service, "alice", "alice@example.com")
+    _member(service, "bob", "bob@example.com")
+    service.update_member(alice.user_id, status="disabled")
+    service.create_member(username="noemail", display_name="NoEmail", email=None, password=PASSWORD)
+
+    hints = service.reserved_email_hints()
+
+    # 停用账号、未绑定邮箱的账号都不出现；只返回掩码，不含完整地址
+    assert hints == ["b***b@example.com"]
+    assert all("*" in hint for hint in hints)
+    assert "bob@example.com" not in hints
+
+
+@pytest.mark.asyncio
 async def test_email_login_cooldown_blocks_resend(tmp_path: Path) -> None:
     fake = _FakeEmailService()
     service, _, _ = _service(tmp_path, email_service=fake, auth_reset_cooldown_seconds=60)
@@ -363,6 +379,19 @@ def test_admin_update_member_checks_email_format_and_uniqueness(tmp_path: Path) 
 def test_api_email_config_and_generic_responses(client: TestClient) -> None:
     config = client.get("/api/auth/config").json()
     assert config["email_code_enabled"] is False  # 测试环境未配置 SMTP
+
+    # 还未有账号绑定邮箱：线索为空；注册带邮箱的账号后立刻能看到掩码线索（公开可读）
+    empty_hint = client.get("/api/auth/email-login/hint")
+    assert empty_hint.status_code == 200
+    assert empty_hint.json() == {"hints": []}
+    registered = client.post(
+        "/api/auth/register",
+        json={"username": "carol", "email": "carol@example.com", "password": "password123"},
+    )
+    assert registered.status_code == 201, registered.text
+    hint = client.get("/api/auth/email-login/hint")
+    assert hint.status_code == 200
+    assert hint.json() == {"hints": ["c***l@example.com"]}
 
     unknown = client.post("/api/auth/email-login/request", json={"email": "nobody@example.com"})
     assert unknown.status_code == 200

@@ -76,6 +76,12 @@ class ResetConfirmRequest(BaseModel):
     new_password: str
 
 
+class EmailLoginHintResponse(BaseModel):
+    """验证码登录页展示的「预留邮箱」脱敏线索（只含前后几位掩码，不含完整地址）。"""
+
+    hints: list[str]
+
+
 class EmailLoginRequest(BaseModel):
     email: str = Field(max_length=254, description="已绑定账号的邮箱")
 

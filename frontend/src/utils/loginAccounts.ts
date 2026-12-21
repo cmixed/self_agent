@@ -1,5 +1,5 @@
 import type { SavedAccount } from '../services/auth'
-import { isValidEmail } from './email'
+import { isValidEmail, maskEmail } from './email'
 
 /** 账号下拉列表的纯逻辑：过滤、上下移动、显示文案、预留邮箱线索。 */
 
@@ -25,6 +25,15 @@ export function reservedEmailOf(accounts: SavedAccount[]): string | undefined {
     if (isValidEmail(item.account)) return item.account
   }
   return undefined
+}
+
+/**
+ * 验证码登录页要展示的「预留邮箱」脱敏线索：以服务端返回的为准（换设备也看得到），
+ * 服务端没给（未绑定或读取失败）时退回本机已保存账号的预留邮箱掩码。
+ */
+export function resolveReservedHints(serverHints: string[], localEmail?: string): string[] {
+  if (serverHints.length > 0) return serverHints
+  return localEmail ? [maskEmail(localEmail)] : []
 }
 
 /** 上下键移动高亮项：越界时从头 / 从尾绕回；空列表返回 -1。 */

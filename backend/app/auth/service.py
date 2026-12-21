@@ -468,6 +468,26 @@ class AuthService:
         self._repository.consume_email_code(user.user_id, PURPOSE_PASSWORD_RESET, utc_now())
         self._repository.delete_tokens_for_user(user.user_id)
 
+    def reserved_email_hints(self) -> list[str]:
+        """登录页展示的「预留邮箱」脱敏线索：已绑定且可用账号的邮箱掩码。
+
+        验证码登录要求用户输入完整邮箱并与预留邮箱匹配，界面上先给出前后几位的
+        提示（``a***e@example.com`` 风格）。线索来自服务端而不是浏览器本地记录，
+        换设备 / 新浏览器也能看到；**从不**返回完整邮箱。去重后按账号创建顺序返回。
+        """
+        hints: list[str] = []
+        seen: set[str] = set()
+        for user in self._repository.list_all():
+            email = (user.email or "").strip()
+            if not email or not user.is_active:
+                continue
+            masked = mask_email(email)
+            if masked in seen:
+                continue
+            seen.add(masked)
+            hints.append(masked)
+        return hints
+
     async def request_email_login(self, email: str) -> EmailCodeOutcome | None:
         """验证码登录：只有与预留邮箱完全一致（忽略大小写）才发码。
 
