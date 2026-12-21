@@ -840,3 +840,38 @@ passed（2 个 smoke 用例默认不跑），ruff / pyright 全绿；前端 174 
 修复前知识库组 3 标签均只有 92px、标签栏容器高 85（两行），任务历史 5 标签
 同样只剩 92px；修复后标签随宽度等分（167→340），容器恒为 44 高，`extra` 与
 标签同行。前端 check / test（191 passed）/ build 通过。
+
+## 新增：账号安全里绑定 / 修改邮箱，登录页支持邮箱验证码登录
+
+**变更**：
+
+- 数据表：`password_reset_codes` 换为 `auth_email_codes`（主键
+  `(user_id, purpose)`，新增 `target` 列）；旧表在启动迁移时弃用（验证码 10 分钟过期）。
+- 后端 `AuthService`：新增 `request_email_login` / `confirm_email_login` /
+  `request_bind_email` / `confirm_bind_email`；找回密码、验证码登录、绑定邮箱共用
+  「发码 + 冷却 + 校验」内部流程，但各用途独立存码、各自冷却、摘要绑定用途。
+  摘要与验证码生成改名 `email_code_digest(user_id, purpose, code)` / `new_email_code()`。
+- 后端接口：`POST /api/auth/email-login/request`、`POST /api/auth/email-login/confirm`、
+  `POST /api/auth/email/request`、`POST /api/auth/email/confirm`；
+  `/api/auth/config` 新增 `email_code_enabled`。
+- 邮件服务：`send_reset_code` 抽出公共 `_send_code_email`，新增 `send_login_code`
+  与 `send_bind_email_code`（验证码发往新邮箱）。
+- 管理员改成员邮箱也会校验格式与占用（`update_member`）。
+- 前端：登录页新增「验证码登录」分段；设置 → 账号与安全 → 邮箱行可绑定 / 修改
+  （`EmailBindModal`：当前密码 + 新邮箱 + 验证码）；服务层新增
+  `requestEmailLogin` / `loginWithEmailCode` / `requestBindEmail` / `confirmBindEmail`。
+
+**原因**：邮箱此前只用于找回密码且只能由管理员维护。让它承担验证码登录与自助换绑时，
+三条流程共用一张一账号一条的验证码表会互相顶掉，也无法阻止「找回密码的码拿去登录」；
+改为按用途分键后各自独立。绑定 / 换绑属于凭据变更，需验证当前密码并向新邮箱发码，
+确认时要求邮箱与发码时一致，且先验码再查占用（防止枚举已注册邮箱）；登录发码对
+未绑定 / 停用邮箱统一返回通用提示。前端在 SMTP 未配置时不展示验证码登录入口，
+并禁用绑定弹窗的发送与提交。
+
+**验证**：新增 `tests/test_email_bind_login.py` 14 例（验证码登录发码 / 登录 / 一次性 /
+冷却；未知或停用账号不发送且统一提示；错 5 次作废；过期；三用途互不通用；绑定需当前
+密码、拒绝同邮箱与已占用邮箱、发往新邮箱并记录 target；确认时邮箱不匹配拒绝；
+成功后新旧邮箱登录归属切换；无邮箱账号可绑定；确认前被抢先占用返回 409；
+发送失败清码；管理员改邮箱去重；API 层错误映射）；后端 781 passed（2 deselected），
+ruff / pyright 全绿。前端新增 4 例服务测试（195 passed），`check` / `build` 通过；
+无头浏览器截图确认登录页四段切换不拥挤。

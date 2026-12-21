@@ -409,7 +409,7 @@ SQLite 连接统一启用 WAL / `synchronous=NORMAL` / `busy_timeout`；任务�
 
 账号注销（`DELETE /api/auth/account`）在同一个事务里完成：`tasks`（连带
 `task_runs` 级联）、`memories`、`user_preferences`、`api_keys`、`mcp_tokens`、
-`auth_tokens`、`password_reset_codes`、`team_group_members`、以该成员为主体的
+`auth_tokens`、`auth_email_codes`、`team_group_members`、以该成员为主体的
 `kb_shares`、`op_proposals` 全部删除；`knowledge_bases.owner_id`、
 `collections.owner_id`、`team_groups.created_by` 改指向最早的管理员（资产转交而不是
 删除）。头像文件与这些任务在 `checkpoints.db` 里的检查点随后清理。

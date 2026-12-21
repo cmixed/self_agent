@@ -810,6 +810,11 @@ SQLite 用于：
 也不存布尔值：换头像换名，前端缓存自然失效。成员身份的唯一基准是 `user_id`，
 改昵称 / 改用户名都不动主键，任务、共享、分组记录因此不会断。
 
+`auth_email_codes` 存三类邮箱验证码（找回密码 / 验证码登录 / 绑定邮箱）：
+主键 `(user_id, purpose)`，每个用途各留最新一条、各自冷却；摘要绑定用途，
+找回密码的码不能拿来登录；「绑定邮箱」额外存 `target`（发码时的目标新邮箱）。
+旧的 `password_reset_codes` 表在迁移时弃用（码 10 分钟过期）。
+
 不要把所有东西都塞进一个表。
 
 推荐概念：
@@ -1296,13 +1301,17 @@ GET  /api/backup/export
 POST /api/backup/import/preview
 POST /api/backup/import
 
-GET  /api/auth/config           # 公开：注册 / 找回密码开关与密码最小长度
+GET  /api/auth/config           # 公开：注册 / 找回密码 / 邮箱验证码开关与密码最小长度
 POST /api/auth/register         # 开放注册（受 AUTH_ALLOW_REGISTRATION 控制，新账号固定 member/active）
 POST /api/auth/login
 POST /api/auth/logout
 GET  /api/auth/me
 POST /api/auth/reset/request    # 发送邮箱验证码（冷却期内返回 retry_after）
 POST /api/auth/reset/confirm    # 验证码 + 新密码
+POST /api/auth/email-login/request  # 发送登录验证码（不暴露邮箱是否已绑定）
+POST /api/auth/email-login/confirm  # 邮箱验证码登录，返回令牌
+POST /api/auth/email/request        # 绑定 / 修改邮箱：验当前密码，往新邮箱发码（需登录）
+POST /api/auth/email/confirm        # 校验验证码并写入新邮箱（需登录）
 DELETE /api/auth/account        # 注销当前账号（需密码；资产转交最早的管理员）
 
 GET  /api/settings

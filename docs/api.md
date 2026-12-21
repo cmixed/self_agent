@@ -246,19 +246,48 @@ Authorization: Bearer <token>
 成员退化为「与我相关」）；待入组只统计 `can_manage` 的分组——申请人自己不计入
 自己的待办。普通成员调用也返回 200，但计数只会是自己能处理的那部分。
 
-## 13. 账号注册与找回密码（会话内接口）
+## 13. 账号注册、找回密码与邮箱验证码登录
 
 登录页未登录即可调用，均不要求 Bearer 令牌：
 
 ```text
-GET  /api/auth/config           认证能力开关（注册 / 找回密码是否可用、密码最小长度）
-POST /api/auth/register         开放注册 {username, display_name?, email?, password}
-POST /api/auth/reset/request    发送找回验证码 {account}
-POST /api/auth/reset/confirm    验证码重置 {account, code, new_password}
+GET  /api/auth/config                认证能力开关
+                                     （注册 / 找回密码 / 邮箱验证码是否可用、密码最小长度）
+POST /api/auth/register              开放注册 {username, display_name?, email?, password}
+POST /api/auth/reset/request         发送找回验证码 {account}
+POST /api/auth/reset/confirm         验证码重置 {account, code, new_password}
+POST /api/auth/email-login/request   发送登录验证码 {email}
+POST /api/auth/email-login/confirm   邮箱验证码登录 {email, code} → {token, expires_at, user}
 ```
 
+- `config.email_code_enabled` 与 `password_reset_enabled` 同源（都看 SMTP 是否配置）；
+  配置后前端才展示「验证码登录」入口并能发送绑定邮箱验证码。
 - `register` 成功返回与登录相同的 `{token, expires_at, user}`，新账号固定为
   `member` / `active`；`AUTH_ALLOW_REGISTRATION=false` 时返回 403。
-- `reset/request` 不区分「账号不存在」与「未绑定邮箱」，统一返回通用提示；
-  同一账号发送有冷却（默认 60 秒），冷却期返回 `sent=false` 与 `retry_after`。
-- 未绑定邮箱或 `SMTP` 未配置时无法自助找回，由管理员在「成员」页重置密码。
+- 三种验证码（找回密码 / 验证码登录 / 绑定邮箱）各自独立：同一账号每个用途各留
+  一条码、各自冷却（默认 60 秒），发新码作废旧码；6 位数字、10 分钟有效、
+  连续错 5 次作废。摘要绑定用途，找回密码的码不能用来登录。
+- `reset/request` 不区分「账号不存在」与「未绑定邮箱」；`email-login/request`
+  不区分「邮箱未绑定账号」与「账号已停用」，都统一返回 `sent=false` 与通用提示
+  （防枚举）。冷却期内返回 `retry_after`，不重发。
+- `email-login/confirm` 验证通过后签发与密码登录相同的令牌；账号被停用返回 403，
+  验证码不存在 / 已用 / 过期 / 错误均返回 400。
+- 未绑定邮箱或 `SMTP` 未配置时无法自助找回或验证码登录，由管理员在「成员」页重置密码。
+
+## 14. 绑定 / 修改邮箱（会话内接口）
+
+需要登录（`Authorization: Bearer`）；验证码发往**新邮箱**：
+
+```text
+POST /api/auth/email/request   {email, current_password}
+    → {sent, email_hint, message, retry_after}
+POST /api/auth/email/confirm   {email, code} → MemberOut
+```
+
+- `email/request` 先验证当前密码（错误 400 `当前密码不正确`）；新邮箱为空 / 格式错
+  400、与当前邮箱相同 400、被他人占用 409；验证码只对发出时填的邮箱生效。
+- `email/confirm` 要求 `email` 与发码时一致（不一致 400），验证码一次性；确认时
+  会再次检查占用（发码后被别人绑走 → 409），成功后立即生效：可用新邮箱验证码 /
+  密码登录，旧邮箱不再对应本账号。
+- 两种接口在 SMTP 未配置时返回 503（`email_not_configured`）；发送失败清掉刚写入的码。
+
