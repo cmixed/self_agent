@@ -13,6 +13,9 @@ export const THEME_STORAGE_KEY = 'self-agent.theme'
 /** 顶栏右侧「板块切换胶囊」开关（默认显示）。 */
 export const PAGE_SWITCHER_STORAGE_KEY = 'self-agent.page-switcher'
 
+/** 单人模式开关（默认关闭；开启后只隐藏界面入口，底层数据与接口不变）。 */
+export const SOLO_MODE_STORAGE_KEY = 'self-agent.solo-mode'
+
 export const BRAND_NAME = '团队知识库助手智能体'
 export const APP_VERSION = 'v0.1.0'
 

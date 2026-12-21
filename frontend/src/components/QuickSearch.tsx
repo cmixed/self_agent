@@ -6,7 +6,8 @@ import { PAGE_LABELS, PAGE_ORDER, formatHotkey, hotkeysFor } from '../hotkeys'
 import { prefetchPage } from '../pages/preload'
 import { getCachedUser } from '../services/auth'
 import { listKnowledgeBases } from '../services/api'
-import { ADMIN_ONLY_PAGES, useNav } from '../state/nav'
+import { isPageVisible, useNav } from '../state/nav'
+import { useSoloMode } from '../state/soloMode'
 import type { PageKey } from '../state/nav'
 import { useShortcuts } from '../state/shortcuts'
 import { useViewStack } from './ViewStack'
@@ -32,7 +33,8 @@ export default function QuickSearch() {
   const [kbs, setKbs] = useState<KnowledgeBase[]>([])
   const [loadingKbs, setLoadingKbs] = useState(false)
   const isAdmin = getCachedUser()?.role === 'admin'
-  const defs = useMemo(() => hotkeysFor(isAdmin), [isAdmin])
+  const { soloMode } = useSoloMode()
+  const defs = useMemo(() => hotkeysFor(isAdmin, soloMode), [isAdmin, soloMode])
 
   useEffect(() => {
     if (!searchOpen) return
@@ -56,8 +58,8 @@ export default function QuickSearch() {
   }, [searchOpen])
 
   const items = useMemo<SearchItem[]>(() => {
-    const pages: SearchItem[] = PAGE_ORDER.filter(
-      (key) => isAdmin || !ADMIN_ONLY_PAGES.includes(key),
+    const pages: SearchItem[] = PAGE_ORDER.filter((key) =>
+      isPageVisible(key, isAdmin, soloMode),
     ).map((key) => ({
       id: `page:${key}`,
       title: PAGE_LABELS[key],
@@ -94,7 +96,7 @@ export default function QuickSearch() {
       ? all.filter((item) => `${item.title} ${item.subtitle}`.toLowerCase().includes(keyword))
       : all
     return matched.slice(0, 12)
-  }, [query, defs, kbs, isAdmin, page, navigate, closeAll, run])
+  }, [query, defs, kbs, isAdmin, soloMode, page, navigate, closeAll, run])
 
   const choose = (item?: SearchItem) => {
     if (!item) return

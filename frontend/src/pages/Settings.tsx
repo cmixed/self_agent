@@ -59,6 +59,7 @@ import {
 import type { Member } from '../services/auth'
 import { useTaskList } from '../state/taskRun'
 import { useShortcuts } from '../state/shortcuts'
+import { useSoloMode } from '../state/soloMode'
 import { PAGE_MAX_WIDTHS } from '../theme/config'
 import type { ThemeMode } from '../theme/config'
 import type { BackupImportPreview, CategoryInfo, DocumentInfo, TaskDepth } from '../types/api'
@@ -127,6 +128,7 @@ export default function SettingsPage({
   const { message, modal } = App.useApp()
   const { pillSettings, updatePillSettings, clearAcknowledged } = useTaskList()
   const { setSearchOpen } = useShortcuts()
+  const { soloMode, setSoloMode } = useSoloMode()
 
   const [memory, setMemory] = useState<TaskOptionsMemory>(readTaskOptionsMemory)
   const [categories, setCategories] = useState<CategoryInfo[]>([])
@@ -188,14 +190,25 @@ export default function SettingsPage({
     message.success('已清除查看记录，最近结束的任务会重新出现在顶栏')
   }, [clearAcknowledged, message])
 
+  const handleSoloModeChange = useCallback(
+    (checked: boolean) => {
+      setSoloMode(checked)
+      message.success(
+        checked ? '已开启单人模式，团队相关入口已隐藏' : '已关闭单人模式，团队相关入口已恢复',
+      )
+    },
+    [message, setSoloMode],
+  )
+
   const handleResetAll = useCallback(() => {
     clearTaskOptionsMemory()
     setMemory(defaultTaskOptionsMemory())
     clearAcknowledged()
     updatePillSettings(DEFAULT_PILL_SETTINGS)
+    setSoloMode(false)
     setMode('system')
-    message.success('已恢复默认设置（主题改为跟随系统）')
-  }, [clearAcknowledged, message, setMode, updatePillSettings])
+    message.success('已恢复默认设置（主题改为跟随系统，单人模式关闭）')
+  }, [clearAcknowledged, message, setMode, setSoloMode, updatePillSettings])
 
   /** 自动登录开关：立刻把令牌搬到 localStorage / sessionStorage，无需重新登录。 */
   const handleAutoLoginChange = useCallback(
@@ -342,7 +355,7 @@ export default function SettingsPage({
   }
 
   const sections = [
-    { key: 'appearance', label: '外观', icon: <BgColorsOutlined /> },
+    { key: 'appearance', label: '界面', icon: <BgColorsOutlined /> },
     { key: 'workspace', label: '工作台', icon: <ThunderboltOutlined /> },
     { key: 'reminder', label: '提醒', icon: <BellOutlined /> },
     { key: 'data', label: '数据', icon: <DatabaseOutlined /> },
@@ -351,6 +364,16 @@ export default function SettingsPage({
 
   const appearanceCard = (
     <>
+      <Card title="使用模式">
+        <SettingsRow
+          title="单人模式"
+          description="开启后隐藏「团队管理」「接入与自动化」以及知识库里的共享、共享关系图、资料集入口，只保留个人使用界面。底层数据与接口不变，关闭后立即恢复全部入口。"
+          control={
+            <Switch checked={soloMode} onChange={handleSoloModeChange} aria-label="单人模式" />
+          }
+        />
+      </Card>
+
       <Card title="外观">
         <SettingsRow
           title="主题"
@@ -590,7 +613,7 @@ export default function SettingsPage({
         />
         <SettingsRow
           title="重置全部设置"
-          description="主题恢复「跟随系统」，同时清除记住的执行选项、提醒参数与「已查看」记录。"
+          description="主题恢复「跟随系统」、关闭单人模式，同时清除记住的执行选项、提醒参数与「已查看」记录。"
           control={
             <Popconfirm
               title="恢复到默认设置？"

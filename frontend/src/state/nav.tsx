@@ -21,6 +21,20 @@ export type PageKey = (typeof PAGES)[number]
  */
 export const ADMIN_ONLY_PAGES: PageKey[] = ['team', 'integrations']
 
+/**
+ * 单人模式下隐藏的页面入口：团队管理与接入与自动化都属于团队协作面
+ * （成员、分组、共享审批，以及面向团队操作的密钥 / MCP 令牌 / AI 助理）。
+ * 只过滤界面入口，页面与接口本身不动，关闭单人模式即恢复。
+ */
+export const SOLO_HIDDEN_PAGES: PageKey[] = ['team', 'integrations']
+
+/** 页面是否对当前用户与模式可见：侧栏、顶栏切换器、全局搜索、快捷键共用同一判据。 */
+export function isPageVisible(key: PageKey, isAdmin: boolean, soloMode: boolean): boolean {
+  if (ADMIN_ONLY_PAGES.includes(key) && !isAdmin) return false
+  if (SOLO_HIDDEN_PAGES.includes(key) && soloMode) return false
+  return true
+}
+
 interface NavValue {
   page: PageKey
   navigate: (page: PageKey) => void

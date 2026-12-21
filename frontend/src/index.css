@@ -3948,11 +3948,15 @@ html[data-theme='dark'] body {
   box-shadow: var(--ws-shadow-raised);
 }
 
+.login-card .ant-card-body {
+  padding: 32px 28px 24px;
+}
+
 .login-brand {
   display: flex;
   align-items: center;
   gap: 12px;
-  margin-bottom: 20px;
+  margin-bottom: 24px;
 }
 
 .login-links {
@@ -3961,7 +3965,36 @@ html[data-theme='dark'] body {
   margin-top: 8px;
 }
 
-/* 登录 / 注册 / 找回密码分段切换 */
+/* 登录板块底部的低频入口：验证码登录 / 忘记密码分列两侧 */
+.login-links--split {
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--ws-space-3);
+}
+
+.login-links .ant-btn {
+  padding-inline: 0;
+  height: auto;
+}
+
+/* 登录板块内子视图（验证码登录 / 找回密码）的标题行 */
+.login-subhead {
+  margin-bottom: var(--ws-space-4);
+}
+
+.login-subhead__title {
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--ant-color-text);
+}
+
+.login-subhead__desc {
+  margin-top: 2px;
+  font-size: 12px;
+  color: var(--ant-color-text-tertiary);
+}
+
+/* 顶部只保留「登录 / 注册」两个板块 */
 .login-mode-switch {
   margin-bottom: var(--ws-space-5);
 }

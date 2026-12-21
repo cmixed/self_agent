@@ -51,8 +51,9 @@ import type { PageBadge } from './state/badges'
 import { ShortcutProvider, useShortcut, useShortcuts } from './state/shortcuts'
 import { useHealth } from './hooks/useHealth'
 import { useIsNarrow } from './hooks/useIsNarrow'
-import { ADMIN_ONLY_PAGES, NavProvider, useNav } from './state/nav'
+import { NavProvider, isPageVisible, useNav } from './state/nav'
 import type { PageKey } from './state/nav'
+import { SoloModeProvider, useSoloMode } from './state/soloMode'
 import { TaskRunProvider, useTaskList } from './state/taskRun'
 import { APP_VERSION, BRAND_NAME, LAYOUT, buildThemeConfig } from './theme/config'
 import type { ResolvedTheme, ThemeMode } from './theme/config'
@@ -217,25 +218,27 @@ export default function App() {
         ) : (
           /* 任务运行状态提升到 App 层：切换页面不丢进度，任务继续在后台执行 */
           <NavProvider>
-            <TaskRunProvider>
-              <ViewStackProvider>
-                <ShortcutProvider>
-                  <BadgesProvider>
-                    <PageSearchProvider>
-                      <AppShell
-                        mode={mode}
-                        resolvedMode={resolvedMode}
-                        setMode={setMode}
-                        toggleMode={toggleMode}
-                        showPageSwitcher={showPageSwitcher}
-                        setShowPageSwitcher={setShowPageSwitcher}
-                        onLogout={() => void handleLogout()}
-                      />
-                    </PageSearchProvider>
-                  </BadgesProvider>
-                </ShortcutProvider>
-              </ViewStackProvider>
-            </TaskRunProvider>
+            <SoloModeProvider>
+              <TaskRunProvider>
+                <ViewStackProvider>
+                  <ShortcutProvider>
+                    <BadgesProvider>
+                      <PageSearchProvider>
+                        <AppShell
+                          mode={mode}
+                          resolvedMode={resolvedMode}
+                          setMode={setMode}
+                          toggleMode={toggleMode}
+                          showPageSwitcher={showPageSwitcher}
+                          setShowPageSwitcher={setShowPageSwitcher}
+                          onLogout={() => void handleLogout()}
+                        />
+                      </PageSearchProvider>
+                    </BadgesProvider>
+                  </ShortcutProvider>
+                </ViewStackProvider>
+              </TaskRunProvider>
+            </SoloModeProvider>
           </NavProvider>
         )}
       </AntApp>
@@ -261,6 +264,7 @@ function AppShell({
   onLogout: () => void
 }) {
   const { page, navigate } = useNav()
+  const { soloMode } = useSoloMode()
   const [collapsed, setCollapsed] = useState(false)
   const [drawerOpen, setDrawerOpen] = useState(false)
   // 访问过的页面保持挂载：切走只隐藏，回来时列表、筛选、滚动位置都还在，
@@ -272,8 +276,8 @@ function AppShell({
     setVisited((prev) => (prev.includes(page) ? prev : [...prev, page]))
   }, [page])
 
-  // 登录后空闲预取：优先页面 chunk + 公共列表数据，再补其余页面
-  useEffect(() => prefetchAfterBoot(), [])
+  // 登录后空闲预取：优先页面 chunk + 公共列表数据，再补其余页面（单人模式不预取团队页）
+  useEffect(() => prefetchAfterBoot(soloMode), [soloMode])
 
   // 首次进入某页时，visited 要到 effect 之后才更新；这里先把当前页并入渲染集合，
   // 否则切页的第一帧会出现「全部隐藏」的空白。
@@ -337,14 +341,18 @@ function AppShell({
   // 原来这个数字由团队页上报，用户从没进过团队页就永远看不到——徽标成了摆设。
   const [teamPending, setTeamPending] = useState({ shares: 0, members: 0 })
   const loadTeamPending = useCallback(async () => {
-    if (getCachedUser()?.role !== 'admin') return
+    // 单人模式隐藏团队页，也不再请求待办徽标
+    if (soloMode || getCachedUser()?.role !== 'admin') {
+      setTeamPending({ shares: 0, members: 0 })
+      return
+    }
     try {
       const summary = await getTeamPendingSummary()
       setTeamPending({ shares: summary.pending_shares, members: summary.pending_group_members })
     } catch {
       // 失败静默：徽标不是关键路径，下次刷新会再试
     }
-  }, [])
+  }, [soloMode])
   useEffect(() => {
     void loadTeamPending()
   }, [loadTeamPending])
@@ -381,11 +389,22 @@ function AppShell({
     window.dispatchEvent(new CustomEvent('app:refresh'))
   }, [reload])
 
-  // 团队管理 / 接入与自动化都涉及凭证与越权：只对管理员开放入口（后端仍会二次校验）
-  const userRole = currentUser?.role
+  // 团队管理 / 接入与自动化既只对管理员开放，也在单人模式下整体隐藏（后端仍会二次校验）。
+  // 单一判据 `isPageVisible` 同时供侧栏、顶栏切换器、全局搜索与快捷键使用。
+  const isAdmin = currentUser?.role === 'admin'
   const visiblePages = useMemo(
-    () => PAGE_META.filter((item) => userRole === 'admin' || !ADMIN_ONLY_PAGES.includes(item.key)),
-    [userRole],
+    () => PAGE_META.filter((item) => isPageVisible(item.key, isAdmin, soloMode)),
+    [isAdmin, soloMode],
+  )
+  const visibleKeySet = useMemo(() => new Set(visiblePages.map((item) => item.key)), [visiblePages])
+  // 开启单人模式时若正停留在被隐藏的页面（如团队管理），回到工作台；
+  // 已挂载的隐藏页面也从渲染集合里剔除，避免继续在后台运行。
+  useEffect(() => {
+    if (!visibleKeySet.has(page)) navigate('workspace')
+  }, [visibleKeySet, page, navigate])
+  const activeRenderedPages = useMemo(
+    () => renderedPages.filter((key) => visibleKeySet.has(key)),
+    [renderedPages, visibleKeySet],
   )
   // 「团队管理 / 接入与自动化 / 模型服务 / 设置」属于配置类页面，整组放在分隔线下方；
   // 非管理员看不到前两个时，线自动上移到「模型服务」之前。
@@ -626,7 +645,7 @@ function AppShell({
         <Content className="app-content" ref={contentRef}>
           <ErrorBoundary>
             {/* 访问过的页面常驻；当前板块（无叠加视图时）可见，其余只隐藏不卸载 */}
-            {renderedPages.map((key) => {
+            {activeRenderedPages.map((key) => {
               const visible = key === page && overlays.length === 0
               return (
                 <div key={key} className={visible ? 'app-layer' : 'app-layer is-hidden'}>

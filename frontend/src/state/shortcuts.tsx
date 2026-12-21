@@ -2,6 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import type { ReactNode } from 'react'
 
 import { getCachedUser } from '../services/auth'
+import { useSoloMode } from './soloMode'
 import {
   hotkeysFor,
   isEditableTarget,
@@ -46,8 +47,9 @@ export function ShortcutProvider({ children }: { children: ReactNode }) {
   const registry = useRef(new Map<string, RegistryEntry>())
   const [helpOpen, setHelpOpen] = useState(false)
   const [searchOpen, setSearchOpen] = useState(false)
-  // 登录态在 Provider 生命周期内不变，按角色过滤一次即可
-  const defs = useMemo(() => hotkeysFor(getCachedUser()?.role === 'admin'), [])
+  // 登录态在 Provider 生命周期内不变；单人模式可随时切换，切回时重新生成快捷键表
+  const { soloMode } = useSoloMode()
+  const defs = useMemo(() => hotkeysFor(getCachedUser()?.role === 'admin', soloMode), [soloMode])
 
   const register = useCallback((id: string, handler: Handler, enabled: boolean) => {
     registry.current.set(id, { handler, enabled })

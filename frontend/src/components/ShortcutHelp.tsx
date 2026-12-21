@@ -5,6 +5,7 @@ import { HOTKEY_GROUPS, formatCombo, hotkeysFor, sequenceKeys } from '../hotkeys
 import type { HotkeyDef } from '../hotkeys'
 import { getCachedUser } from '../services/auth'
 import { useShortcuts } from '../state/shortcuts'
+import { useSoloMode } from '../state/soloMode'
 
 /** 每个键一颗 kbd，序列用「然后」、等价键用「或」——与 self-web 的帮助面板一致 */
 function KeyCaps({ def }: { def: HotkeyDef }) {
@@ -29,7 +30,8 @@ function KeyCaps({ def }: { def: HotkeyDef }) {
 /** 快捷键帮助面板：直接渲染与运行时同一份元数据，新增快捷键无需改这里 */
 export default function ShortcutHelp() {
   const { helpOpen, setHelpOpen } = useShortcuts()
-  const defs = hotkeysFor(getCachedUser()?.role === 'admin')
+  const { soloMode } = useSoloMode()
+  const defs = hotkeysFor(getCachedUser()?.role === 'admin', soloMode)
   return (
     <Modal
       open={helpOpen}

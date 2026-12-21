@@ -105,6 +105,15 @@ describe('HOTKEYS 元数据', () => {
     expect(member.filter((item) => item.id.startsWith('page:'))).toHaveLength(8)
   })
 
+  it('单人模式下管理员也看不到团队相关页面入口', () => {
+    const solo = hotkeysFor(true, true)
+    expect(solo.some((item) => item.id === 'page:team')).toBe(false)
+    expect(solo.some((item) => item.id === 'page:integrations')).toBe(false)
+    expect(solo.filter((item) => item.id.startsWith('page:'))).toHaveLength(8)
+    // 关闭单人模式后恢复
+    expect(hotkeysFor(true, false).filter((item) => item.id.startsWith('page:'))).toHaveLength(10)
+  })
+
   it('帮助、搜索、主题与返回都在表内', () => {
     const byId = new Map(HOTKEYS.map((item) => [item.id, item]))
     expect(matchesHotkey(keyEvent({ key: '?' }), byId.get('help')!)).toBe(true)

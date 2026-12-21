@@ -1,4 +1,4 @@
-import { ADMIN_ONLY_PAGES } from './state/nav'
+import { isPageVisible } from './state/nav'
 import type { PageKey } from './state/nav'
 
 /**
@@ -104,11 +104,12 @@ const BASE_HOTKEYS: HotkeyDef[] = [
 ]
 
 /**
- * 按当前身份生成快捷键表：非管理员看不到「团队管理」，其余页面不受影响。
+ * 按当前身份与模式生成快捷键表：非管理员看不到「团队管理 / 接入与自动化」，
+ * 单人模式下这两个团队页面同样隐藏，其余页面不受影响。
  * 帮助面板与运行时匹配读同一份结果，不会出现提示与实际不一致。
  */
-export function hotkeysFor(isAdmin: boolean): HotkeyDef[] {
-  const pages = PAGE_ORDER.filter((key) => isAdmin || !ADMIN_ONLY_PAGES.includes(key))
+export function hotkeysFor(isAdmin: boolean, soloMode = false): HotkeyDef[] {
+  const pages = PAGE_ORDER.filter((key) => isPageVisible(key, isAdmin, soloMode))
   return [
     ...BASE_HOTKEYS,
     // 数字键切换当前页顶部标签栏的第 N 个板块；没有标签栏的页面不会注册处理函数，按键不生效

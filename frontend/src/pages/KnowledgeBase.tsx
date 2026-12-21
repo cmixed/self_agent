@@ -57,6 +57,7 @@ import ShareGraph from '../components/ShareGraph'
 import StatStrip from '../components/StatStrip'
 import { usePageRefresh } from '../hooks/usePageRefresh'
 import { useViewStack } from '../components/ViewStack'
+import { useSoloMode } from '../state/soloMode'
 import { prefetchOverlay } from '../pages/preload'
 import {
   ApiError,
@@ -144,6 +145,8 @@ function capsTag(label: string) {
 export default function KnowledgeBasePage() {
   const { message, modal } = App.useApp()
   const { openDocument } = useViewStack()
+  // 单人模式：隐藏共享 / 共享关系图 / 资料集等团队入口，只保留个人文件管理；底层数据不动
+  const { soloMode } = useSoloMode()
 
   const [kbs, setKbs] = useState<KnowledgeBase[]>([])
   const [activeKbId, setActiveKbId] = useState<string>('')
@@ -206,8 +209,10 @@ export default function KnowledgeBasePage() {
       const [kbData, categoryData, groupData, graphData] = await Promise.all([
         listKnowledgeBases(),
         listCategories(),
-        listGroups().catch(() => ({ items: [] as GroupItem[] })),
-        getShareGraph().catch(() => null),
+        soloMode
+          ? Promise.resolve({ items: [] as GroupItem[] })
+          : listGroups().catch(() => ({ items: [] as GroupItem[] })),
+        soloMode ? Promise.resolve(null) : getShareGraph().catch(() => null),
       ])
       setKbs(kbData.items)
       setCategories(categoryData.categories)
@@ -218,17 +223,21 @@ export default function KnowledgeBasePage() {
         return kbData.items[0]?.kb_id ?? ''
       })
       // 成员列表只有管理员能取；普通成员共享给「分组 / 全团队」即可
-      try {
-        setMembers(await listMembers())
-      } catch {
+      if (soloMode) {
         setMembers([])
+      } else {
+        try {
+          setMembers(await listMembers())
+        } catch {
+          setMembers([])
+        }
       }
     } catch (err) {
       setError(err instanceof ApiError ? err.message : '加载知识库失败')
     } finally {
       setLoading(false)
     }
-  }, [])
+  }, [soloMode])
 
   const loadActive = useCallback(async (kbId: string) => {
     if (!kbId) {
@@ -261,11 +270,19 @@ export default function KnowledgeBasePage() {
   }, [activeKbId, loadActive])
 
   useEffect(() => {
-    if (viewMode !== 'graph') return
+    if (soloMode || viewMode !== 'graph') return
     void getShareGraph()
       .then(setGraph)
       .catch(() => setGraph(null))
-  }, [viewMode])
+  }, [soloMode, viewMode])
+
+  // 开启单人模式时把团队相关的视图 / 弹层收起，避免停留在已隐藏的分区
+  useEffect(() => {
+    if (!soloMode) return
+    setViewMode('files')
+    setShareOpen(false)
+    setSharesOpen(false)
+  }, [soloMode])
 
   const refreshActive = useCallback(async () => {
     await loadActive(activeKbId)
@@ -672,8 +689,10 @@ export default function KnowledgeBasePage() {
   return (
     <PageContainer
       eyebrow={PAGE_EYEBROW}
-      title={PAGE_TITLE}
-      description={PAGE_DESCRIPTION}
+      title={soloMode ? '知识库' : PAGE_TITLE}
+      description={
+        soloMode ? '每个知识库是一个独立的资料集合：上传、分类与检索都按库划分。' : PAGE_DESCRIPTION
+      }
       maxWidth={PAGE_MAX_WIDTH}
       extra={
         <Space wrap>
@@ -705,13 +724,17 @@ export default function KnowledgeBasePage() {
       {/* 顶栏分标签：文件 / 共享关系图共用团队页那套胶囊标签栏 */}
       <PageTabs
         label="知识库视图"
-        activeKey={viewMode}
+        activeKey={soloMode ? 'files' : viewMode}
         onChange={(key) => setViewMode(key as 'files' | 'graph' | 'collections')}
-        items={[
-          { key: 'files', label: '文件' },
-          { key: 'graph', label: '共享关系图' },
-          { key: 'collections', label: '资料集' },
-        ]}
+        items={
+          soloMode
+            ? [{ key: 'files', label: '文件' }]
+            : [
+                { key: 'files', label: '文件' },
+                { key: 'graph', label: '共享关系图' },
+                { key: 'collections', label: '资料集' },
+              ]
+        }
         extra={
           <>
             <button type="button" className="tabbar__stat" onClick={() => setViewMode('files')}>
@@ -720,16 +743,18 @@ export default function KnowledgeBasePage() {
             <button type="button" className="tabbar__stat" onClick={() => setViewMode('files')}>
               文档 <b>{documents.length}</b>
             </button>
-            <button type="button" className="tabbar__stat" onClick={() => setViewMode('graph')}>
-              对外共享 <b>{activeShares.length}</b>
-            </button>
+            {!soloMode ? (
+              <button type="button" className="tabbar__stat" onClick={() => setViewMode('graph')}>
+                对外共享 <b>{activeShares.length}</b>
+              </button>
+            ) : null}
           </>
         }
       />
 
-      {viewMode === 'collections' ? (
+      {!soloMode && viewMode === 'collections' ? (
         <CollectionPanel kbs={kbs} groups={groups} members={members} />
-      ) : viewMode === 'graph' ? (
+      ) : !soloMode && viewMode === 'graph' ? (
         <Card
           title="共享关系图"
           extra={
@@ -763,7 +788,7 @@ export default function KnowledgeBasePage() {
               { label: '知识库', value: kbs.length },
               { label: '当前库文档', value: documents.length },
               { label: '文本块', value: totalChunks },
-              { label: '对外共享', value: activeShares.length },
+              ...(soloMode ? [] : [{ label: '对外共享', value: activeShares.length }]),
             ]}
           />
 
@@ -882,23 +907,27 @@ export default function KnowledgeBasePage() {
                 extra={
                   activeKb ? (
                     <Space wrap>
-                      <Tooltip title={canWrite ? '' : '需要编辑权限才能共享'}>
-                        <Button
-                          size="small"
-                          icon={<ShareAltOutlined />}
-                          disabled={!canWrite && !activeKb.can_manage}
-                          onClick={() => setShareOpen(true)}
-                        >
-                          共享
-                        </Button>
-                      </Tooltip>
-                      <Button
-                        size="small"
-                        icon={<ApartmentOutlined />}
-                        onClick={() => setSharesOpen(true)}
-                      >
-                        共享情况{activeShares.length > 0 ? `（${activeShares.length}）` : ''}
-                      </Button>
+                      {!soloMode ? (
+                        <>
+                          <Tooltip title={canWrite ? '' : '需要编辑权限才能共享'}>
+                            <Button
+                              size="small"
+                              icon={<ShareAltOutlined />}
+                              disabled={!canWrite && !activeKb.can_manage}
+                              onClick={() => setShareOpen(true)}
+                            >
+                              共享
+                            </Button>
+                          </Tooltip>
+                          <Button
+                            size="small"
+                            icon={<ApartmentOutlined />}
+                            onClick={() => setSharesOpen(true)}
+                          >
+                            共享情况{activeShares.length > 0 ? `（${activeShares.length}）` : ''}
+                          </Button>
+                        </>
+                      ) : null}
                       {activeKb.can_manage ? (
                         <Dropdown
                           trigger={['click']}
@@ -948,7 +977,7 @@ export default function KnowledgeBasePage() {
                 ) : (
                   <>
                     {!canList ? readOnlyHint : null}
-                    {pendingShares.length > 0 ? (
+                    {!soloMode && pendingShares.length > 0 ? (
                       <Alert
                         type="warning"
                         showIcon
@@ -1244,7 +1273,7 @@ export default function KnowledgeBasePage() {
 
       {/* --- 共享 --- */}
       <ShareDialog
-        open={shareOpen}
+        open={shareOpen && !soloMode}
         kb={activeKb}
         documents={documents}
         groups={groups}
@@ -1258,7 +1287,7 @@ export default function KnowledgeBasePage() {
 
       <Drawer
         title={detail ? `「${detail.name}」的共享` : '共享情况'}
-        open={sharesOpen}
+        open={sharesOpen && !soloMode}
         width={560}
         onClose={() => setSharesOpen(false)}
       >
@@ -1373,7 +1402,9 @@ export default function KnowledgeBasePage() {
           </Form.Item>
           {!editingKb ? (
             <Text type="secondary">
-              新建的是你自己的知识库：默认只有你能访问，可以在「共享」里申请共享给分组或全团队。
+              {soloMode
+                ? '新建的是你自己的知识库：默认只有你能访问。'
+                : '新建的是你自己的知识库：默认只有你能访问，可以在「共享」里申请共享给分组或全团队。'}
             </Text>
           ) : null}
         </Form>

@@ -1,5 +1,6 @@
 import { prefetchPage } from '../pages/preload'
 import { scheduleIdle } from '../utils/idle'
+import { SOLO_HIDDEN_PAGES } from '../state/nav'
 import type { PageKey } from '../state/nav'
 import { listCategories, listDocuments, listKnowledgeBases } from './api'
 
@@ -20,14 +21,17 @@ async function prefetchCommonResources(): Promise<void> {
  * 2. 再预热其余页面 chunk；
  * 3. 由 `scheduleIdle` 统一处理 saveData / 2G / 页面隐藏。
  */
-export function prefetchAfterBoot(): () => void {
+export function prefetchAfterBoot(soloMode = false): () => void {
+  const restPages = soloMode
+    ? REST_PAGES.filter((key) => !SOLO_HIDDEN_PAGES.includes(key))
+    : REST_PAGES
   const cancels = [
     scheduleIdle(() => {
       PRIORITY_PAGES.forEach(prefetchPage)
       void prefetchCommonResources()
     }, 2000),
     scheduleIdle(() => {
-      REST_PAGES.forEach(prefetchPage)
+      restPages.forEach(prefetchPage)
     }, 6500),
   ]
   return () => cancels.forEach((cancel) => cancel())
