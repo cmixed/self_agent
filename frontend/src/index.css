@@ -4716,7 +4716,7 @@ html[data-theme='dark'] .ant-checkbox-inner {
   color: var(--ant-color-warning-text);
 }
 
-/* 右端状态区：宽屏贴右，窄屏整行落到标签下方 */
+/* 右端状态区：始终与标签同行贴右，不换行；空间不足由 .tabbar__tabs 横向滚动让位 */
 .tabbar__extra {
   display: flex;
   flex: 0 0 auto;
@@ -4770,23 +4770,6 @@ html[data-theme='dark'] .ant-checkbox-inner {
 
 .tabbar__stat.is-active > b {
   color: var(--ws-accent-ink);
-}
-
-@media (max-width: 1200px) {
-  .tabbar {
-    flex-wrap: wrap;
-  }
-
-  .tabbar__item {
-    flex: 0 0 auto;
-  }
-
-  .tabbar__extra {
-    width: 100%;
-    justify-content: flex-end;
-    margin-top: 2px;
-    padding-inline: 0;
-  }
 }
 
 .team-side__stat > b {
