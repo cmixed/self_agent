@@ -89,7 +89,7 @@ async def test_email_login_sends_code_and_issues_session_token(tmp_path: Path) -
     outcome = await service.request_email_login("ALICE@example.com")
 
     assert outcome is not None and outcome.sent is True
-    assert outcome.email_hint == "al***@example.com"
+    assert outcome.email_hint == "a***e@example.com"
     assert len(fake.login) == 1
     to, code, minutes = fake.login[0]
     assert (to, len(code), minutes) == ("alice@example.com", 6, 10)
@@ -249,7 +249,7 @@ async def test_bind_email_requires_password_and_valid_free_address(tmp_path: Pat
     outcome = await service.request_bind_email(alice.user_id, "New.Address@Example.com", PASSWORD)
 
     assert outcome.sent is True
-    assert outcome.email_hint == "Ne***@Example.com"
+    assert outcome.email_hint == "Ne***ss@Example.com"
     assert len(fake.bind) == 1
     to, code, minutes = fake.bind[0]
     assert (to, len(code), minutes) == ("New.Address@Example.com", 6, 10)
@@ -369,7 +369,7 @@ def test_api_email_config_and_generic_responses(client: TestClient) -> None:
     body = unknown.json()
     assert body["sent"] is False
     assert body["email_hint"] is None
-    assert body["message"] == "如果该邮箱已绑定账号，验证码已发送"
+    assert body["message"] == "邮箱与预留邮箱不一致，验证码未发送"
 
     bad_confirm = client.post(
         "/api/auth/email-login/confirm",

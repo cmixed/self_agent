@@ -19,7 +19,8 @@ import {
 } from '../services/auth'
 import type { AuthConfig, SavedAccount } from '../services/auth'
 import { APP_VERSION, BRAND_NAME } from '../theme/config'
-import { isValidEmail } from '../utils/email'
+import { isValidEmail, maskEmail } from '../utils/email'
+import { reservedEmailOf } from '../utils/loginAccounts'
 
 interface LoginValues {
   account: string
@@ -87,6 +88,8 @@ export default function LoginPage({ onSuccess }: { onSuccess: () => void }) {
   const minPasswordLength = authConfig?.min_password_length ?? 8
   const emailCodeEnabled = authConfig?.email_code_enabled !== false
   const registrationEnabled = authConfig?.registration_enabled !== false
+  // 预留邮箱的线索只从本机已保存账号来：服务端不向未登录请求回显任何账号邮箱
+  const reservedEmail = useMemo(() => reservedEmailOf(accounts), [accounts])
 
   useEffect(() => {
     let alive = true
@@ -267,13 +270,18 @@ export default function LoginPage({ onSuccess }: { onSuccess: () => void }) {
     try {
       const result = await requestEmailLogin(email)
       setHint(result.message)
-      setCodeSent(true)
-      if (result.retry_after > 0) {
+      if (result.sent) {
+        setCodeSent(true)
+        setCooldown(RESEND_COOLDOWN_SECONDS)
+        message.success(result.message)
+      } else if (result.retry_after > 0) {
+        setCodeSent(true)
         setCooldown(result.retry_after)
         message.info(result.message)
       } else {
-        setCooldown(RESEND_COOLDOWN_SECONDS)
-        message.success(result.message)
+        // 邮箱与预留邮箱不一致（或已停用）：没发码，不进入冷却，允许立刻重试
+        setCodeSent(false)
+        message.warning(result.message)
       }
     } catch (error) {
       message.error(error instanceof Error ? error.message : '发送失败')
@@ -375,14 +383,16 @@ export default function LoginPage({ onSuccess }: { onSuccess: () => void }) {
     <>
       <div className="login-subhead">
         <div className="login-subhead__title">邮箱验证码登录</div>
-        <div className="login-subhead__desc">验证码会发往账号绑定的邮箱，免输密码直接登录。</div>
+        <div className="login-subhead__desc">
+          先核对预留邮箱的前后几位，再输入完整邮箱；匹配一致才会把验证码发往该预留邮箱。
+        </div>
       </div>
       <Form<CodeLoginValues>
         form={codeForm}
         layout="vertical"
         onFinish={handleEmailCodeLogin}
         requiredMark={false}
-        initialValues={{ email: preferred?.account ?? '' }}
+        initialValues={{ email: '' }}
       >
         {!emailCodeEnabled ? (
           <Alert
@@ -393,9 +403,20 @@ export default function LoginPage({ onSuccess }: { onSuccess: () => void }) {
             description="暂时无法发送验证码，请改用账号密码登录，或联系管理员配置 SMTP。"
           />
         ) : null}
+        {emailCodeEnabled && reservedEmail ? (
+          <div className="login-reserved">
+            <div className="login-reserved__row">
+              <span className="login-reserved__label">预留邮箱</span>
+              <span className="login-reserved__mask">{maskEmail(reservedEmail)}</span>
+            </div>
+            <div className="login-reserved__desc">
+              前后几位已保留显示，请输入完整邮箱；与预留邮箱一致后才会发送验证码。
+            </div>
+          </div>
+        ) : null}
         <Form.Item
           name="email"
-          label="邮箱"
+          label="完整邮箱"
           rules={[
             { required: true, message: '请输入邮箱' },
             {
@@ -409,7 +430,7 @@ export default function LoginPage({ onSuccess }: { onSuccess: () => void }) {
           <Input
             size="large"
             prefix={<MailOutlined />}
-            placeholder="绑定账号的邮箱"
+            placeholder={reservedEmail ? '输入预留的完整邮箱' : '绑定账号的完整邮箱'}
             autoComplete="email"
           />
         </Form.Item>

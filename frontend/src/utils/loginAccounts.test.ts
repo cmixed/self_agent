@@ -1,7 +1,12 @@
 import { describe, expect, it } from 'vite-plus/test'
 
 import type { SavedAccount } from '../services/auth'
-import { accountLabel, filterSavedAccounts, stepAccountIndex } from './loginAccounts'
+import {
+  accountLabel,
+  filterSavedAccounts,
+  reservedEmailOf,
+  stepAccountIndex,
+} from './loginAccounts'
 
 function account(name: string, extra: Partial<SavedAccount> = {}): SavedAccount {
   return {
@@ -40,5 +45,22 @@ describe('已保存账号列表逻辑', () => {
     expect(accountLabel(account('alice', { display_name: '爱丽丝' }))).toBe('爱丽丝 · alice')
     expect(accountLabel(account('alice', { display_name: 'alice' }))).toBe('alice')
     expect(accountLabel(account('alice'))).toBe('alice')
+  })
+
+  it('预留邮箱取最近登录的已保存账号，账号本身是邮箱时旧记录也能兜底', () => {
+    expect(reservedEmailOf([])).toBeUndefined()
+    expect(reservedEmailOf([account('alice'), account('bob')])).toBeUndefined()
+    expect(
+      reservedEmailOf([
+        account('bob', { email: 'bob@example.com' }),
+        account('alice', { email: 'alice@example.com' }),
+      ]),
+    ).toBe('bob@example.com')
+    // 曾用验证码登录：账号字段就是邮箱，没有 email 字段也能取到
+    expect(reservedEmailOf([account('alice'), account('carol@example.com')])).toBe(
+      'carol@example.com',
+    )
+    // 非法邮箱值忽略
+    expect(reservedEmailOf([account('dave', { email: 'not-an-email' })])).toBeUndefined()
   })
 })

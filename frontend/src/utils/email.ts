@@ -33,12 +33,23 @@ export function isValidEmail(value: string): boolean {
   return EMAIL_RE.test(candidate)
 }
 
-/** 前端回显用的脱敏地址（后端响应已脱敏，这里用于本地提示）。 */
+/**
+ * 前端回显用的脱敏地址：与后端 `email_service.mask_email` 同一套规则——
+ * 保留本地部分开头与结尾各几位、中间打码，域名保留。
+ *
+ * - 本地部分 ≤ 2 位：只留首字符（`ab@x.com` → `a***@x.com`）
+ * - 3–5 位：留首尾各 1 位（`alice@x.com` → `a***e@x.com`）
+ * - ≥ 6 位：留前 2 位与末 2 位（`reader@x.com` → `re***er@x.com`）
+ */
 export function maskEmail(value: string): string {
   const candidate = normalizeRecipient(value)
   const at = candidate.lastIndexOf('@')
   if (at <= 0) return '***'
-  return `${candidate.slice(0, 1)}***@${candidate.slice(at + 1)}`
+  const local = candidate.slice(0, at)
+  const domain = candidate.slice(at + 1)
+  if (local.length <= 2) return `${local.slice(0, 1)}***@${domain}`
+  if (local.length <= 5) return `${local.slice(0, 1)}***${local.slice(-1)}@${domain}`
+  return `${local.slice(0, 2)}***${local.slice(-2)}@${domain}`
 }
 
 export function readLastRecipient(storage: Storage | null = defaultStorage()): string {

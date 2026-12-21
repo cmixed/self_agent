@@ -54,7 +54,11 @@ def _capture_sender() -> tuple[list, EmailService]:
 
 def test_normalize_recipient_and_mask() -> None:
     assert normalize_recipient("  User@Example.COM ") == "User@example.com"
-    assert mask_email("User@example.com") == "U***@example.com"
+    # 前后各留几位（与前端 maskEmail 同一套规则），中间打码
+    assert mask_email("User@example.com") == "U***r@example.com"
+    assert mask_email("alice@example.com") == "a***e@example.com"
+    assert mask_email("reader@example.com") == "re***er@example.com"
+    assert mask_email("ab@example.com") == "a***@example.com"
     assert mask_email("not-an-email") == "***"
 
     for invalid in ("", "not-an-email", "a@b", "a@@b.com", "a@b.com\nBcc: x@y.com"):
@@ -199,7 +203,7 @@ def test_send_email_api_success_and_not_configured() -> None:
         assert response.status_code == 200
         body = response.json()
         assert body["status"] == "sent"
-        assert body["to"] == "R***@example.com"
+        assert body["to"] == "Re***er@example.com"
         assert "RAG" not in body["to"]
         assert len(sent) == 1
 

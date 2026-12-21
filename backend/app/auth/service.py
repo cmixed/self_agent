@@ -37,7 +37,7 @@ from app.memory.users import (
     is_valid_user_id,
     new_user_id,
 )
-from app.services.email_service import EmailError, EmailNotConfiguredError
+from app.services.email_service import EmailError, EmailNotConfiguredError, mask_email
 
 # 与 email_service 保持一致的保守校验：只接受常见 ASCII 地址，拒绝换行。
 _EMAIL_RE = re.compile(
@@ -397,7 +397,7 @@ class AuthService:
             # 发送失败时清掉验证码，避免留下用户收不到的码占住冷却窗口
             self._repository.delete_email_code(user.user_id, purpose)
             raise
-        return EmailCodeOutcome(sent=True, email_hint=_mask_email(recipient))
+        return EmailCodeOutcome(sent=True, email_hint=mask_email(recipient))
 
     def _validate_email_code(
         self,
@@ -469,9 +469,11 @@ class AuthService:
         self._repository.delete_tokens_for_user(user.user_id)
 
     async def request_email_login(self, email: str) -> EmailCodeOutcome | None:
-        """验证码登录：往绑定邮箱发码。
+        """验证码登录：只有与预留邮箱完全一致（忽略大小写）才发码。
 
-        邮箱未绑定账号 / 账号停用时同样返回 None，由 API 层统一提示，避免枚举。
+        登录页会先展示预留邮箱的脱敏线索（前几位与后几位），用户输入完整邮箱后
+        才请求发码；这里按邮箱精确匹配，不匹配 / 账号停用返回 None，由 API 层
+        提示「验证码未发送」——**不**回显任何掩码，避免把预留邮箱透给猜错的人。
         """
         address = (email or "").strip()
         user = self._repository.get_by_email(address) if address else None
@@ -661,11 +663,3 @@ def _normalize_email(email: str | None) -> str | None:
     if not _EMAIL_RE.fullmatch(candidate):
         raise AuthError("邮箱格式不正确", code="invalid_email", status=400)
     return candidate
-
-
-def _mask_email(value: str) -> str:
-    name, _, domain = value.partition("@")
-    if not domain:
-        return value[:2] + "***"
-    visible = name[:2] if len(name) > 2 else name[:1]
-    return f"{visible}***@{domain}"

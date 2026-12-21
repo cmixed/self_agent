@@ -178,13 +178,18 @@ async def confirm_reset(payload: ResetConfirmRequest) -> Response:
 
 @router.post("/email-login/request", response_model=EmailCodeRequestResponse)
 async def request_email_login(payload: EmailLoginRequest) -> EmailCodeRequestResponse:
-    """发送邮箱登录验证码。邮箱未绑定账号时也返回通用提示，避免枚举。"""
+    """发送邮箱登录验证码。
+
+    只有与预留邮箱（已绑定且可用的账号邮箱）完全一致才真的发码；不一致 /
+    未绑定 / 已停用统一返回 ``sent=false`` 且 ``email_hint`` 为空，文案明确
+    告知「验证码未发送」，不会回显预留邮箱线索。
+    """
     service = build_auth_service()
     try:
         outcome = await service.request_email_login(payload.email)
     except AuthError as exc:
         raise _http_error(exc) from exc
-    return _code_response(outcome, generic_message="如果该邮箱已绑定账号，验证码已发送")
+    return _code_response(outcome, generic_message="邮箱与预留邮箱不一致，验证码未发送")
 
 
 @router.post("/email-login/confirm", response_model=LoginResponse)

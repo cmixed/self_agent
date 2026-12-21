@@ -100,11 +100,25 @@ def normalize_recipient(value: str) -> str:
 
 
 def mask_email(value: str) -> str:
-    """日志 / 前端回显用的脱敏地址（绝不回传完整收件人）。"""
-    local, sep, domain = (value or "").partition("@")
-    if not sep or not domain:
+    """日志 / 前端回显用的脱敏地址（绝不回传完整收件人）。
+
+    与前端 ``utils/email.ts`` 的 ``maskEmail`` 同一套规则：保留本地部分开头
+    与结尾各几位、中间打码，域名保留。前后各留几位是为了让本人一眼认出
+    「这是我的预留邮箱」，同时不足以拼出完整地址：
+
+    - 本地部分长度 ≤ 2：只留首字符（``ab@x.com`` → ``a***@x.com``）
+    - 3–5 位：留首尾各 1 位（``alice@x.com`` → ``a***e@x.com``）
+    - ≥ 6 位：留前 2 位与末 2 位（``reader@x.com`` → ``re***er@x.com``）
+    """
+    local, sep, domain = (value or "").strip().partition("@")
+    if not sep or not domain or not local:
         return "***"
-    return f"{local[:1] or '*'}***@{domain}"
+    length = len(local)
+    if length <= 2:
+        return f"{local[0]}***@{domain}"
+    if length <= 5:
+        return f"{local[0]}***{local[-1]}@{domain}"
+    return f"{local[:2]}***{local[-2:]}@{domain}"
 
 
 def _clean_header(value: str, *, limit: int, fallback: str) -> str:

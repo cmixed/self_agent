@@ -178,7 +178,7 @@ async def test_reset_flow_sends_code_enforces_cooldown_and_changes_password(tmp_
 
     outcome = await service.request_reset("alice")
     assert outcome is not None and outcome.sent is True
-    assert outcome.email_hint == "al***@example.com"
+    assert outcome.email_hint == "a***e@example.com"
     assert len(email_service.sent) == 1
     to, code, minutes = email_service.sent[0]
     assert to == "alice@example.com"

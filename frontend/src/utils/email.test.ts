@@ -44,8 +44,11 @@ describe('email helpers', () => {
     expect(isValidEmail(`${'a'.repeat(65)}@example.com`)).toBe(false)
   })
 
-  it('脱敏只保留首字符与域名', () => {
-    expect(maskEmail('reader@example.com')).toBe('r***@example.com')
+  it('脱敏保留前后各几位与域名，中间打码', () => {
+    expect(maskEmail('reader@example.com')).toBe('re***er@example.com')
+    expect(maskEmail('alice@example.com')).toBe('a***e@example.com')
+    expect(maskEmail('bob@example.com')).toBe('b***b@example.com')
+    expect(maskEmail('ab@example.com')).toBe('a***@example.com')
     expect(maskEmail('bad')).toBe('***')
   })
 

@@ -70,6 +70,16 @@ describe('已保存的账号', () => {
     expect(saved.display_name).toBe('爱丽丝')
   })
 
+  it('记住账号同时记下预留邮箱，改绑后以最新成员信息为准', () => {
+    rememberAccount('alice', { user: { ...member('爱丽丝'), email: 'alice@example.com' } })
+    expect(listSavedAccounts()[0].email).toBe('alice@example.com')
+    // 成员信息带回来了 null（已解绑）→ 清掉旧邮箱；没带成员信息（只记账号）→ 沿用旧值
+    rememberAccount('alice', { password: 'pw' })
+    expect(listSavedAccounts()[0].email).toBe('alice@example.com')
+    rememberAccount('alice', { user: member('爱丽丝') })
+    expect(listSavedAccounts()[0].email).toBeUndefined()
+  })
+
   it('最多保留 5 个账号', () => {
     for (const name of ['a', 'b', 'c', 'd', 'e', 'f']) rememberAccount(name)
     expect(listSavedAccounts()).toHaveLength(5)
@@ -165,8 +175,8 @@ describe('邮箱验证码登录与邮箱绑定', () => {
         new Response(
           JSON.stringify({
             sent: true,
-            email_hint: 'al***@example.com',
-            message: '验证码已发送至 al***@example.com',
+            email_hint: 'a***e@example.com',
+            message: '验证码已发送至 a***e@example.com',
             retry_after: 0,
           }),
         ),
@@ -189,8 +199,8 @@ describe('邮箱验证码登录与邮箱绑定', () => {
         new Response(
           JSON.stringify({
             sent: true,
-            email_hint: 'ne***@example.com',
-            message: '验证码已发送至 ne***@example.com',
+            email_hint: 'n***w@example.com',
+            message: '验证码已发送至 n***w@example.com',
             retry_after: 0,
           }),
         ),

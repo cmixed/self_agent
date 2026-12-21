@@ -26,6 +26,8 @@ const MAX_SAVED_ACCOUNTS = 5
 export interface SavedAccount {
   account: string
   display_name?: string
+  /** 账号预留的邮箱（来自最近一次登录的成员信息），登录页据此展示脱敏线索 */
+  email?: string
   password?: string
   last_login_at: string
 }
@@ -309,6 +311,8 @@ export function rememberAccount(
     {
       account: name,
       display_name: options.user?.display_name ?? previous?.display_name,
+      // 成员信息带回来了就以它为准（含「已解绑邮箱」→ undefined）；没带则沿用旧值
+      email: options.user ? (options.user.email ?? undefined) : previous?.email,
       password: options.password,
       last_login_at: new Date().toISOString(),
     },
@@ -393,7 +397,10 @@ export async function confirmPasswordReset(
 
 // ---------- 邮箱验证码登录与邮箱绑定 ----------
 
-/** 发送邮箱登录验证码。未绑定账号的邮箱也返回通用提示（不暴露账号是否存在）。 */
+/**
+ * 发送邮箱登录验证码。只有与预留邮箱（已绑定且可用的账号邮箱）完全一致才发码；
+ * 不一致 / 未绑定 / 已停用统一返回 `sent=false` 且 `email_hint` 为空。
+ */
 export async function requestEmailLogin(email: string): Promise<EmailCodeResponse> {
   const response = await fetch(`${API_BASE}/auth/email-login/request`, {
     method: 'POST',
