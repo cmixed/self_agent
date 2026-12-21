@@ -1308,7 +1308,7 @@ POST /api/auth/logout
 GET  /api/auth/me
 POST /api/auth/reset/request    # 发送邮箱验证码（冷却期内返回 retry_after）
 POST /api/auth/reset/confirm    # 验证码 + 新密码
-POST /api/auth/email-login/request  # 发送登录验证码（不暴露邮箱是否已绑定）
+POST /api/auth/email-login/request  # 发送登录验证码（仅与预留邮箱完全一致才发码，不一致返回 sent=false）
 POST /api/auth/email-login/confirm  # 邮箱验证码登录，返回令牌
 POST /api/auth/email/request        # 绑定 / 修改邮箱：验当前密码，往新邮箱发码（需登录）
 POST /api/auth/email/confirm        # 校验验证码并写入新邮箱（需登录）

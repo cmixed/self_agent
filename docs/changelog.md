@@ -905,3 +905,37 @@ ruff / pyright 全绿。前端新增 4 例服务测试（195 passed），`check`
 hotkeys 单人模式 1 例）、`npm run build` 全部通过；无头浏览器实测登录页两个板块、
 验证码 / 找回子视图切换与设置页单人模式开关，并确认开启后侧栏、顶栏切换器、全局搜索、
 知识库页与快捷键均不再出现团队入口，关闭后全部恢复。
+
+## 邮箱验证码登录改为「预留邮箱线索 + 完整邮箱匹配」
+
+**变更**：
+
+- 登录页验证码子视图顶部新增预留邮箱线索块（`.login-reserved`，使用 `--ws-*` 材质
+  token）：显示本机最近登录账号的预留邮箱脱敏地址（如 `a***e@example.com`）与说明；
+  邮箱框标签改为「完整邮箱」、固定为空，必须由用户输入完整地址。
+- 线索只来自本机已保存账号：`SavedAccount` 新增 `email`（登录 / 注册 / 验证码登录成功
+  时随 `user.email` 写入，成员信息带回来了就以最新为准），`utils/loginAccounts.ts`
+  新增 `reservedEmailOf` 取最近登录的预留邮箱（账号本身就是邮箱的旧记录也能兜底）；
+  不新增公开接口回显账号邮箱。
+- 发码语义：`POST /api/auth/email-login/request` 只有与预留邮箱完全一致（忽略大小写）
+  才发码；不一致 / 未绑定 / 停用统一返回 `sent=false`、`email_hint=null`、文案
+  「邮箱与预留邮箱不一致，验证码未发送」，不进入冷却。前端按 `sent` 区分「已发送」
+  与「未发送」——此前无论是否发出都会把按钮切成「重新发送」并起 60 秒冷却。
+- 统一邮箱脱敏规则：后端 `auth/service.py` 删除重复的 `_mask_email`，改用
+  `email_service.mask_email`；与前端 `maskEmail` 同一套「前后各留几位、中间打码、
+  域名保留」规则（本地部分 ≤2 位留首字符，3–5 位留首尾各 1 位，≥6 位留前 2 与末 2 位：
+  `alice@example.com` → `a***e@example.com`、`reader@example.com` → `re***er@example.com`）。
+
+**原因**：此前验证码登录只有一个空白邮箱框，用户不知道验证码会发往哪个已预留邮箱，
+猜错时也提示「如果该邮箱已绑定账号，验证码已发送」，既不明确也无从核对。改为像微软
+登录那样先露出预留邮箱的前后几位，再让用户补全完整邮箱，一致才发码：既给出可核对的
+线索，也不把完整预留邮箱或账号邮箱列表暴露给未登录访客。
+
+**验证**：后端 `ruff format --check` / `ruff check` / `pyright` 全绿，`pytest` 781 passed
+（更新 `test_email.py`、`test_email_bind_login.py`、`test_auth_registration_reset.py`
+的掩码与提示断言）；前端 `npm run check` / `npm run build` 通过，`npm test` 201 passed
+（新增 `reservedEmailOf` 与 `rememberAccount` 记邮箱的用例，更新 `maskEmail` 断言）。
+无头 Edge 实测：线索块显示 `a***e@example.com`、邮箱框为空、卡片 420×630 无横向溢出；
+输错邮箱回 `sent=false` 后提示「邮箱与预留邮箱不一致，验证码未发送」、按钮保持
+「发送验证码」且不进冷却；改成预留邮箱后提示「验证码已发送至 a***e@example.com」并
+进入 60 秒倒计时；无 JS 异常。

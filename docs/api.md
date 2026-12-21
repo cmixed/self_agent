@@ -256,7 +256,7 @@ GET  /api/auth/config                认证能力开关
 POST /api/auth/register              开放注册 {username, display_name?, email?, password}
 POST /api/auth/reset/request         发送找回验证码 {account}
 POST /api/auth/reset/confirm         验证码重置 {account, code, new_password}
-POST /api/auth/email-login/request   发送登录验证码 {email}
+POST /api/auth/email-login/request   发送登录验证码 {email}（与预留邮箱一致才发码）
 POST /api/auth/email-login/confirm   邮箱验证码登录 {email, code} → {token, expires_at, user}
 ```
 
@@ -267,9 +267,18 @@ POST /api/auth/email-login/confirm   邮箱验证码登录 {email, code} → {to
 - 三种验证码（找回密码 / 验证码登录 / 绑定邮箱）各自独立：同一账号每个用途各留
   一条码、各自冷却（默认 60 秒），发新码作废旧码；6 位数字、10 分钟有效、
   连续错 5 次作废。摘要绑定用途，找回密码的码不能用来登录。
-- `reset/request` 不区分「账号不存在」与「未绑定邮箱」；`email-login/request`
-  不区分「邮箱未绑定账号」与「账号已停用」，都统一返回 `sent=false` 与通用提示
-  （防枚举）。冷却期内返回 `retry_after`，不重发。
+- `email-login/request` 是「输完整邮箱、匹配一致才发码」：只有 `email` 与某个
+  已绑定且可用的账号邮箱完全一致（忽略大小写）才发码，返回 `sent=true` 与脱敏的
+  `email_hint`；不一致 / 未绑定 / 账号停用统一返回 `sent=false`、`email_hint=null`、
+  `message="邮箱与预留邮箱不一致，验证码未发送"`，不占冷却也不回显任何残留掩码。
+  预留邮箱线索由前端从本机已保存账号读取并脱敏展示，接口不提供任何「查邮箱提示」
+  或枚举能力。冷却期内同样 `sent=false`，带 `retry_after`，不重发。
+- `reset/request` 不区分「账号不存在」与「未绑定邮箱」，统一返回 `sent=false`
+  与通用提示（防枚举）。
+- `email_hint` / 邮件日志统一使用同一套掩码规则（前后各留几位、中间打码、域名保留）：
+  本地部分 ≤ 2 位留首字符（`ab@x.com` → `a***@x.com`），3–5 位留首尾各 1 位
+  （`alice@x.com` → `a***e@x.com`），≥ 6 位留前 2 与末 2 位
+  （`reader@x.com` → `re***er@x.com`）。
 - `email-login/confirm` 验证通过后签发与密码登录相同的令牌；账号被停用返回 403，
   验证码不存在 / 已用 / 过期 / 错误均返回 400。
 - 未绑定邮箱或 `SMTP` 未配置时无法自助找回或验证码登录，由管理员在「成员」页重置密码。
