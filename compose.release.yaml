@@ -9,7 +9,7 @@
 #   IMAGE_PREFIX=ghcr.io/<owner> TAG=v1.0.0 \
 #     docker compose -f compose.release.yaml up -d
 #
-# 默认 IMAGE_PREFIX 对应本仓库（cmixed/self_agent）；fork 后请覆盖。
+# 默认 IMAGE_PREFIX 对应本仓库（cmixed/team-kb-agent）；fork 后请覆盖。
 # 目标机器仍然需要：backend/.env、可写的 ./data 目录。
 
 services:

@@ -34,7 +34,7 @@ const CONFIG_JSON = [
   '    "self-agent-team": {',
   '      "command": "uv",',
   '      "args": ["run", "python", "-m", "app.mcp.server"],',
-  '      "cwd": "/绝对路径/self_agent/backend",',
+  '      "cwd": "/绝对路径/team-kb-agent/backend",',
   '      "env": { "MCP_TOKEN": "mcp-你的令牌" }',
   '    }',
   '  }',
