@@ -1,0 +1,8 @@
+{
+  "schema": 1,
+  "subtitle": "基于 RAG 的团队知识库任务型智能体",
+  "desc": "基于 LangGraph 的多步骤任务型智能体：上传论文与资料后自动规划、检索知识库并分章节生成带来源的长文，支持内容验证重试、长期记忆与实时进度展示。",
+  "language": "Python",
+  "platform": "Web",
+  "tags": ["RAG", "LangGraph", "Agent"]
+}
