@@ -258,7 +258,7 @@ Ollama 的 OpenAI 兼容层（/v1）不接受 think 字段，Qwen3 的 /no_think
 ## 一键启动（推荐）
 
 ```bash
-cd /home/cmixed/code/self_agent
+cd /home/cmixed/code/team-kb-agent
 ./run.sh
 ```
 

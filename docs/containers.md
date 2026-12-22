@@ -43,7 +43,7 @@ podman-compose --version
 ## 首次准备
 
 ```bash
-cd /home/cmixed/code/self_agent
+cd /home/cmixed/code/team-kb-agent
 
 # 1) 环境变量（compose 的 env_file 指向这个文件）
 cp backend/.env.example backend/.env

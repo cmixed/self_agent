@@ -27,8 +27,8 @@ stdio 是本地工具接入的事实标准：不监听端口、不暴露网络�
 {
   "mcpServers": {
     "team-kb": {
-      "command": "/home/cmixed/code/self_agent/backend/.venv/bin/python",
-      "args": ["/home/cmixed/code/self_agent/backend/mcp_server.py"],
+      "command": "/home/cmixed/code/team-kb-agent/backend/.venv/bin/python",
+      "args": ["/home/cmixed/code/team-kb-agent/backend/mcp_server.py"],
       "env": {
         "MCP_API_BASE": "http://127.0.0.1:8000",
         "MCP_API_KEY": "kb-替换成你复制的密钥"
