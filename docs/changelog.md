@@ -967,3 +967,51 @@ hotkeys 单人模式 1 例）、`npm run build` 全部通过；无头浏览器�
 `ch***an@example.com`，卡片 420×657 无横向溢出；输错邮箱提示「邮箱与预留邮箱不一致，
 验证码未发送」且不进冷却；输对后提示「验证码已发送至 a***e@example.com」并进入
 60 秒倒计时；无 JS 异常。
+
+## 验证码登录改为按用户名提示该账号的预留邮箱
+
+**变更**：
+
+- `POST /api/auth/email-login/hint {account} → {email_hint}`（公开）：按用户名或邮箱
+  查该账号的预留邮箱掩码，`AuthService.reserved_email_hint` 只认已绑定且可用的账号；
+  账号不存在 / 停用 / 未绑定邮箱统一返回 `null`（不区分原因，不含完整地址）。此前的
+  `GET /api/auth/email-login/hint`（列出全站所有预留邮箱）删除。
+- `POST /api/auth/email-login/request` 支持可选 `account`：带上时按该账号的预留邮箱
+  比对完整邮箱，指向别的账号的邮箱也不发码；不带时保持旧行为。
+- 登录页验证码子视图改为「用户名 → 预留邮箱线索 → 完整邮箱 → 验证码」：用户名用
+  `AccountPicker`（输入停顿 250ms 再查接口）；密码登录里填的用户名切到验证码登录时
+  保留并立即查线索，在验证码视图改了用户名切回密码登录 / 忘记密码也带回去；换账号
+  会重置上一账号的发送状态。账号未绑定预留邮箱时显示警告「该账号未绑定预留邮箱」并
+  禁用完整邮箱、发送与登录按钮，提示返回密码登录或找管理员绑定。
+- 前端 `fetchEmailLoginHint(account)` 取代 `fetchEmailLoginHints()`；
+  `utils/loginAccounts.ts` 以 `localReservedHint(accounts, account)` 取代
+  `reservedEmailOf` / `resolveReservedHints`，仅在服务端请求失败时兜底。
+
+**原因**：上一版把全站所有预留邮箱的掩码都列出来，既暴露了账号数量/邮箱线索，也不符合
+「输入用户名后再提示该账号预留邮箱」的交互（忘记密码时用户名已经在输入框里，保留即可）。
+
+**验证**：后端 `ruff check` / `pyright` 全绿，相关测试 58 passed（新增按用户名查掩码、
+停用 / 未绑定 / 不存在返回 null、账号与邮箱不匹配不发码、接口断言）；前端 `npm run check`
+通过，`npm test` 203 passed（更新 `fetchEmailLoginHint`、`requestEmailLogin` 带账号、
+`localReservedHint` 用例）。无头 Edge 实测：密码登录填 `alice` → 点验证码登录后用户名
+保留并显示 `a***e@example.com`；完整邮箱填错提示「邮箱与预留邮箱不一致，验证码未发送」
+且不进冷却；填 `Alice@Example.com` 后提示已发送并进入 60 秒倒计时；改成 `bob` 显示
+「该账号未绑定预留邮箱」并禁用邮箱输入、发送与登录；切回密码登录用户名带回；无 JS 异常
+与控制台报错。
+
+## 修复「上次任务」重新执行报 409
+
+**变更**：`POST /api/tasks/{id}/rerun` 按结果 `scope` 里保存的用户原始选择
+（`category_ids` / `selected_document_ids`）还原检索请求再走 `_resolve_retrieval`：
+按「全部知识库」执行的任务结果会被冻结成 `retrieval_mode=selected` + 空原始选择，
+此前会被当成「指定范围但没选东西」直接 409；现在原始选择为空时按 `all` 重新解析
+（同样冻结为当前成员可见的文档），`none` 保持不检索，真正的 `selected` 仍按原范围
+重新解析。
+
+**原因**：`_resolve_retrieval` 把 `all` 解析成 `selected` + 冻结的 `document_ids`，
+但 `scope` 里只保留用户原始选择（`all` 时为空）；重跑只看 `retrieval_mode` 就按
+`selected` 再解析，必空必 409。
+
+**验证**：新增回归测试 `test_rerun_accepts_task_run_over_whole_knowledge_base`（复现
+冻结成 selected 的历史结果，重跑返回 200 并完成）；`tests/test_task_resume.py`、
+`tests/test_verbatim.py` 共 32 passed。

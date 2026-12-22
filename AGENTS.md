@@ -1302,7 +1302,7 @@ POST /api/backup/import/preview
 POST /api/backup/import
 
 GET  /api/auth/config           # 公开：注册 / 找回密码 / 邮箱验证码开关与密码最小长度
-GET  /api/auth/email-login/hint # 公开：已预留邮箱的脱敏线索（前后几位 + 星号，不含完整地址）
+POST /api/auth/email-login/hint # 公开：按用户名查预留邮箱脱敏线索 {account} → {email_hint}
 POST /api/auth/register         # 开放注册（受 AUTH_ALLOW_REGISTRATION 控制，新账号固定 member/active）
 POST /api/auth/login
 POST /api/auth/logout
@@ -1441,6 +1441,10 @@ task_cancelled
 - 续跑必须**不重做**已完成的步骤（检查点停在失败节点的上一个超步）；
 - 续跑推送 ``task_resumed`` 事件并携带进度快照，前端据此预填；
 - 无检查点时返回 409 并提示改用重新生成，不得静默从头开始。
+- 重新生成按结果 `scope` 里保存的**用户原始选择**（`category_ids` /
+  `selected_document_ids`）还原检索请求：`all` 跑出来的结果会被冻结成
+  `retrieval_mode=selected` + 空原始选择，两者皆空时按 `all` 重新解析，
+  不得当成「指定范围但没选东西」返回 409；`none` 保持不检索。
 
 任务执行与 SSE 订阅解耦（**执行归属后端**）：
 
