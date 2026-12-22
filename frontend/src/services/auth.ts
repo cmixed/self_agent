@@ -398,28 +398,36 @@ export async function confirmPasswordReset(
 // ---------- 邮箱验证码登录与邮箱绑定 ----------
 
 /**
- * 登录页验证码登录：读取「预留邮箱」的脱敏线索（公开接口，只含前后几位掩码）。
+ * 登录页验证码登录：按用户名（或邮箱）读取该账号「预留邮箱」的脱敏线索。
  *
- * 线索来自服务端已绑定邮箱的账号，换设备 / 新浏览器也能看到；接口不返回完整地址。
+ * 公开接口，只返回前后几位掩码（`a***e@example.com`）或 null（账号不存在 / 停用 /
+ * 未绑定邮箱，不区分原因）；换设备 / 新浏览器也能看到，接口不返回完整地址。
  */
-export async function fetchEmailLoginHints(): Promise<string[]> {
-  const response = await fetch(`${API_BASE}/auth/email-login/hint`)
+export async function fetchEmailLoginHint(account: string): Promise<string | null> {
+  const response = await fetch(`${API_BASE}/auth/email-login/hint`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ account }),
+  })
   if (!response.ok) {
     throw await toError(response)
   }
-  const data = (await response.json()) as { hints?: unknown }
-  return Array.isArray(data.hints) ? data.hints.filter((item) => typeof item === 'string') : []
+  const data = (await response.json()) as { email_hint?: unknown }
+  return typeof data.email_hint === 'string' ? data.email_hint : null
 }
 
 /**
- * 发送邮箱登录验证码。只有与预留邮箱（已绑定且可用的账号邮箱）完全一致才发码；
+ * 发送邮箱登录验证码。只有完整邮箱与该账号的预留邮箱完全一致才发码；
  * 不一致 / 未绑定 / 已停用统一返回 `sent=false` 且 `email_hint` 为空。
  */
-export async function requestEmailLogin(email: string): Promise<EmailCodeResponse> {
+export async function requestEmailLogin(
+  email: string,
+  account?: string,
+): Promise<EmailCodeResponse> {
   const response = await fetch(`${API_BASE}/auth/email-login/request`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ email }),
+    body: JSON.stringify(account ? { email, account } : { email }),
   })
   if (!response.ok) {
     throw await toError(response)

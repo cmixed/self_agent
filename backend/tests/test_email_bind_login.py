@@ -111,19 +111,39 @@ async def test_email_login_sends_code_and_issues_session_token(tmp_path: Path) -
 
 
 @pytest.mark.asyncio
-async def test_reserved_email_hints_mask_only_active_bound_accounts(tmp_path: Path) -> None:
+async def test_reserved_email_hint_masks_only_active_bound_account(tmp_path: Path) -> None:
     service, _, _ = _service(tmp_path, email_service=_FakeEmailService())
     alice = _member(service, "alice", "alice@example.com")
     _member(service, "bob", "bob@example.com")
     service.update_member(alice.user_id, status="disabled")
     service.create_member(username="noemail", display_name="NoEmail", email=None, password=PASSWORD)
 
-    hints = service.reserved_email_hints()
+    # 用户名 / 邮箱都能查，忽略大小写；只返回掩码，不含完整地址
+    assert service.reserved_email_hint("bob") == "b***b@example.com"
+    assert service.reserved_email_hint("BOB") == "b***b@example.com"
+    assert service.reserved_email_hint("bob@example.com") == "b***b@example.com"
+    assert "bob@example.com" not in (service.reserved_email_hint("bob") or "")
+    # 停用 / 未绑定 / 不存在 / 空账号统一为 None，不区分原因
+    assert service.reserved_email_hint("alice") is None
+    assert service.reserved_email_hint("noemail") is None
+    assert service.reserved_email_hint("nobody") is None
+    assert service.reserved_email_hint("") is None
 
-    # 停用账号、未绑定邮箱的账号都不出现；只返回掩码，不含完整地址
-    assert hints == ["b***b@example.com"]
-    assert all("*" in hint for hint in hints)
-    assert "bob@example.com" not in hints
+
+@pytest.mark.asyncio
+async def test_email_login_requires_email_to_match_account_reserved_email(tmp_path: Path) -> None:
+    fake = _FakeEmailService()
+    service, _, _ = _service(tmp_path, email_service=fake)
+    _member(service, "alice", "alice@example.com")
+    _member(service, "bob", "bob@example.com")
+
+    # 用户名与输入的完整邮箱不是同一个账号的预留邮箱：不发码
+    assert await service.request_email_login("bob@example.com", account="alice") is None
+    assert fake.login == []
+
+    sent = await service.request_email_login("ALICE@example.com", account="Alice")
+    assert sent is not None and sent.sent is True
+    assert len(fake.login) == 1 and fake.login[0][0] == "alice@example.com"
 
 
 @pytest.mark.asyncio
@@ -380,18 +400,22 @@ def test_api_email_config_and_generic_responses(client: TestClient) -> None:
     config = client.get("/api/auth/config").json()
     assert config["email_code_enabled"] is False  # 测试环境未配置 SMTP
 
-    # 还未有账号绑定邮箱：线索为空；注册带邮箱的账号后立刻能看到掩码线索（公开可读）
-    empty_hint = client.get("/api/auth/email-login/hint")
+    # 按用户名查预留邮箱线索（公开可读）：不存在 / 未绑定为 null，绑定后返回掩码
+    empty_hint = client.post("/api/auth/email-login/hint", json={"account": "carol"})
     assert empty_hint.status_code == 200
-    assert empty_hint.json() == {"hints": []}
+    assert empty_hint.json() == {"email_hint": None}
     registered = client.post(
         "/api/auth/register",
         json={"username": "carol", "email": "carol@example.com", "password": "password123"},
     )
     assert registered.status_code == 201, registered.text
-    hint = client.get("/api/auth/email-login/hint")
+    hint = client.post("/api/auth/email-login/hint", json={"account": "carol"})
     assert hint.status_code == 200
-    assert hint.json() == {"hints": ["c***l@example.com"]}
+    assert hint.json() == {"email_hint": "c***l@example.com"}
+    by_email = client.post("/api/auth/email-login/hint", json={"account": "carol@example.com"})
+    assert by_email.json() == {"email_hint": "c***l@example.com"}
+    missing = client.post("/api/auth/email-login/hint", json={"account": "nobody"})
+    assert missing.json() == {"email_hint": None}
 
     unknown = client.post("/api/auth/email-login/request", json={"email": "nobody@example.com"})
     assert unknown.status_code == 200

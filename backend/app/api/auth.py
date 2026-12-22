@@ -30,6 +30,7 @@ from app.models.auth_schemas import (
     DeleteAccountResponse,
     EmailCodeRequestResponse,
     EmailLoginConfirmRequest,
+    EmailLoginHintRequest,
     EmailLoginHintResponse,
     EmailLoginRequest,
     LoginRequest,
@@ -177,27 +178,30 @@ async def confirm_reset(payload: ResetConfirmRequest) -> Response:
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
-@router.get("/email-login/hint", response_model=EmailLoginHintResponse)
-async def email_login_hint() -> EmailLoginHintResponse:
-    """公开：已预留（已绑定且可用）邮箱的脱敏线索（前后几位 + 星号）。
+@router.post("/email-login/hint", response_model=EmailLoginHintResponse)
+async def email_login_hint(payload: EmailLoginHintRequest) -> EmailLoginHintResponse:
+    """公开：按用户名（或邮箱）查询该账号的预留邮箱脱敏线索（前后几位 + 星号）。
 
-    登录页据此提示用户输入完整邮箱，只有输入与预留邮箱一致才发码；接口只返回
-    掩码后的地址，不返回完整邮箱。
+    登录页先让用户填用户名，再据此提示该账号预留邮箱的前后几位；用户补全完整邮箱后
+    走 ``email-login/request`` 比对。接口只返回掩码后的地址，不返回完整邮箱；
+    账号不存在 / 停用 / 未绑定邮箱统一返回 null。
     """
-    return EmailLoginHintResponse(hints=build_auth_service().reserved_email_hints())
+    return EmailLoginHintResponse(
+        email_hint=build_auth_service().reserved_email_hint(payload.account)
+    )
 
 
 @router.post("/email-login/request", response_model=EmailCodeRequestResponse)
 async def request_email_login(payload: EmailLoginRequest) -> EmailCodeRequestResponse:
     """发送邮箱登录验证码。
 
-    只有与预留邮箱（已绑定且可用的账号邮箱）完全一致才真的发码；不一致 /
-    未绑定 / 已停用统一返回 ``sent=false`` 且 ``email_hint`` 为空，文案明确
+    只有完整邮箱与该账号（请求带 ``account`` 时）的预留邮箱完全一致才真的发码；
+    不一致 / 未绑定 / 已停用统一返回 ``sent=false`` 且 ``email_hint`` 为空，文案明确
     告知「验证码未发送」，不会回显预留邮箱线索。
     """
     service = build_auth_service()
     try:
-        outcome = await service.request_email_login(payload.email)
+        outcome = await service.request_email_login(payload.email, payload.account)
     except AuthError as exc:
         raise _http_error(exc) from exc
     return _code_response(outcome, generic_message="邮箱与预留邮箱不一致，验证码未发送")

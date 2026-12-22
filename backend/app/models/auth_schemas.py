@@ -76,14 +76,23 @@ class ResetConfirmRequest(BaseModel):
     new_password: str
 
 
-class EmailLoginHintResponse(BaseModel):
-    """验证码登录页展示的「预留邮箱」脱敏线索（只含前后几位掩码，不含完整地址）。"""
+class EmailLoginHintRequest(BaseModel):
+    """验证码登录：按用户名（或邮箱）查询该账号的预留邮箱脱敏线索。"""
 
-    hints: list[str]
+    account: str = Field(max_length=254, description="用户名或邮箱")
+
+
+class EmailLoginHintResponse(BaseModel):
+    """该账号的「预留邮箱」脱敏线索；账号不存在 / 停用 / 未绑定邮箱时为 null。"""
+
+    email_hint: str | None = None
 
 
 class EmailLoginRequest(BaseModel):
     email: str = Field(max_length=254, description="已绑定账号的邮箱")
+    account: str | None = Field(
+        default=None, max_length=254, description="用户名或邮箱；带上时按该账号的预留邮箱比对"
+    )
 
 
 class EmailLoginConfirmRequest(BaseModel):

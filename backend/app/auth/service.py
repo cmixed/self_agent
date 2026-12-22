@@ -468,35 +468,41 @@ class AuthService:
         self._repository.consume_email_code(user.user_id, PURPOSE_PASSWORD_RESET, utc_now())
         self._repository.delete_tokens_for_user(user.user_id)
 
-    def reserved_email_hints(self) -> list[str]:
-        """登录页展示的「预留邮箱」脱敏线索：已绑定且可用账号的邮箱掩码。
+    def reserved_email_hint(self, account: str) -> str | None:
+        """某个登录账号的「预留邮箱」脱敏线索（前几位 + 星号 + 后几位 + 域名）。
 
-        验证码登录要求用户输入完整邮箱并与预留邮箱匹配，界面上先给出前后几位的
-        提示（``a***e@example.com`` 风格）。线索来自服务端而不是浏览器本地记录，
-        换设备 / 新浏览器也能看到；**从不**返回完整邮箱。去重后按账号创建顺序返回。
+        账号 = 用户名或邮箱（与密码登录同一套查找）。验证码登录先让用户填用户名，
+        界面再提示这个账号预留的邮箱长什么样，用户据此补全完整地址；账号不存在 /
+        停用 / 未绑定邮箱统一返回 None，不区分具体原因，也**从不**返回完整邮箱。
         """
-        hints: list[str] = []
-        seen: set[str] = set()
-        for user in self._repository.list_all():
-            email = (user.email or "").strip()
-            if not email or not user.is_active:
-                continue
-            masked = mask_email(email)
-            if masked in seen:
-                continue
-            seen.add(masked)
-            hints.append(masked)
-        return hints
+        login = (account or "").strip()
+        if not login:
+            return None
+        user = self._repository.get_by_username(login) or self._repository.get_by_email(login)
+        if user is None or not user.is_active or not user.email:
+            return None
+        return mask_email(user.email)
 
-    async def request_email_login(self, email: str) -> EmailCodeOutcome | None:
-        """验证码登录：只有与预留邮箱完全一致（忽略大小写）才发码。
+    async def request_email_login(
+        self, email: str, account: str | None = None
+    ) -> EmailCodeOutcome | None:
+        """验证码登录：只有完整邮箱与该账号的预留邮箱一致（忽略大小写）才发码。
 
-        登录页会先展示预留邮箱的脱敏线索（前几位与后几位），用户输入完整邮箱后
-        才请求发码；这里按邮箱精确匹配，不匹配 / 账号停用返回 None，由 API 层
+        带上 ``account``（用户名或邮箱）时，按该账号的预留邮箱比对；不带时兼容旧客户端，
+        按邮箱精确匹配任意已绑定且可用的账号。不匹配 / 账号停用返回 None，由 API 层
         提示「验证码未发送」——**不**回显任何掩码，避免把预留邮箱透给猜错的人。
         """
         address = (email or "").strip()
-        user = self._repository.get_by_email(address) if address else None
+        login = (account or "").strip()
+        if login:
+            user = self._repository.get_by_username(login) or self._repository.get_by_email(login)
+            if user is not None and (
+                not user.email or user.email.strip().lower() != address.lower()
+            ):
+                # 输入的不是这个账号的预留邮箱：即使该邮箱属于别的账号也不发码
+                user = None
+        else:
+            user = self._repository.get_by_email(address) if address else None
         if user is None or not user.is_active or not user.email:
             return None
         return await self._issue_and_send_code(

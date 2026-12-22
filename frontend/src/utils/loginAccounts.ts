@@ -19,21 +19,21 @@ export function filterSavedAccounts(accounts: SavedAccount[], query: string): Sa
  * 只在本机找：服务端不会向未登录的请求回显任何账号的邮箱（防枚举）。账号本身
  * 就是邮箱（曾用验证码登录）时，旧记录没有 `email` 字段也能兜底取到。
  */
-export function reservedEmailOf(accounts: SavedAccount[]): string | undefined {
-  for (const item of accounts) {
-    if (item.email && isValidEmail(item.email)) return item.email
-    if (isValidEmail(item.account)) return item.account
-  }
-  return undefined
-}
-
 /**
- * 验证码登录页要展示的「预留邮箱」脱敏线索：以服务端返回的为准（换设备也看得到），
- * 服务端没给（未绑定或读取失败）时退回本机已保存账号的预留邮箱掩码。
+ * 按用户名 / 邮箱在本机已保存账号里找预留邮箱的掩码（服务端查询失败时的兜底）。
+ * 账号字段本身就是邮箱（曾用验证码登录）时也能认出。
  */
-export function resolveReservedHints(serverHints: string[], localEmail?: string): string[] {
-  if (serverHints.length > 0) return serverHints
-  return localEmail ? [maskEmail(localEmail)] : []
+export function localReservedHint(accounts: SavedAccount[], account: string): string | null {
+  const needle = account.trim().toLowerCase()
+  if (!needle) return null
+  const matched = accounts.find(
+    (item) =>
+      item.account.trim().toLowerCase() === needle ||
+      (item.email ?? '').trim().toLowerCase() === needle,
+  )
+  if (matched?.email && isValidEmail(matched.email)) return maskEmail(matched.email)
+  if (isValidEmail(account)) return maskEmail(account)
+  return null
 }
 
 /** 上下键移动高亮项：越界时从头 / 从尾绕回；空列表返回 -1。 */

@@ -1,12 +1,12 @@
 import { ArrowLeftOutlined, LockOutlined, MailOutlined, UserOutlined } from '@ant-design/icons'
 import { Alert, App, Button, Card, Checkbox, Form, Input, Segmented, Typography } from 'antd'
-import { useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 
 import AccountPicker from '../components/AccountPicker'
 import {
   confirmPasswordReset,
   fetchAuthConfig,
-  fetchEmailLoginHints,
+  fetchEmailLoginHint,
   forgetAccount,
   forgetAccountPassword,
   getAutoLogin,
@@ -21,7 +21,7 @@ import {
 import type { AuthConfig, SavedAccount } from '../services/auth'
 import { APP_VERSION, BRAND_NAME } from '../theme/config'
 import { isValidEmail } from '../utils/email'
-import { reservedEmailOf, resolveReservedHints } from '../utils/loginAccounts'
+import { localReservedHint } from '../utils/loginAccounts'
 
 interface LoginValues {
   account: string
@@ -48,9 +48,20 @@ interface ResetValues {
 }
 
 interface CodeLoginValues {
+  account: string
   email: string
   code: string
 }
+
+/** 按用户名查到的预留邮箱线索状态（hint 为 null 表示该账号未绑定预留邮箱） */
+interface ReservedHintState {
+  account: string
+  loading: boolean
+  loaded: boolean
+  hint: string | null
+}
+
+const EMPTY_HINT: ReservedHintState = { account: '', loading: false, loaded: false, hint: null }
 
 /** 顶部分段只有「登录 / 注册」两个板块；验证码登录与找回密码收在登录板块内 */
 type Tab = 'login' | 'register'
@@ -82,34 +93,23 @@ export default function LoginPage({ onSuccess }: { onSuccess: () => void }) {
   const [resetForm] = Form.useForm<ResetValues>()
   const [accounts, setAccounts] = useState<SavedAccount[]>(() => listSavedAccounts())
   const [authConfig, setAuthConfig] = useState<AuthConfig | null>(null)
-  // 服务端返回的「预留邮箱」脱敏线索（前后几位 + 星号）；未登录也能读到，不含完整地址
-  const [serverHints, setServerHints] = useState<string[]>([])
+  // 按用户名查到的预留邮箱脱敏线索（前后几位 + 星号）；接口不返回完整地址
+  const [reservedHint, setReservedHint] = useState<ReservedHintState>(EMPTY_HINT)
   // 回填只做一次：用首次渲染时最近登录的那个账号，避免每输入一个字就被覆盖
   const [preferred] = useState(() => accounts[0])
   const autoLogin = Form.useWatch('autoLogin', form)
   const remember = Form.useWatch('remember', form)
+  const codeAccount = Form.useWatch('account', codeForm)
   const minPasswordLength = authConfig?.min_password_length ?? 8
   const emailCodeEnabled = authConfig?.email_code_enabled !== false
   const registrationEnabled = authConfig?.registration_enabled !== false
-  // 本机已保存账号的预留邮箱只作兜底：线索以服务端返回的已预留邮箱为准
-  const reservedEmail = useMemo(() => reservedEmailOf(accounts), [accounts])
-  const reservedHints = useMemo(
-    () => resolveReservedHints(serverHints, reservedEmail),
-    [serverHints, reservedEmail],
-  )
 
-  useEffect(() => {
-    let alive = true
-    fetchEmailLoginHints()
-      .then((items) => {
-        if (alive) setServerHints(items)
-      })
-      .catch(() => {
-        // 读取失败时退回本机已保存账号的邮箱线索，不阻塞登录
-      })
-    return () => {
-      alive = false
-    }
+  // 分段切换（含同板块内点「登录」）都回到密码登录子视图并重置验证码提示
+  const resetCodeState = useCallback(() => {
+    setHint('')
+    setCodeSent(false)
+    // 冷却按用途各自计时（找回 / 登录互不占用），切视图时清本地倒计时
+    setCooldown(0)
   }, [])
 
   useEffect(() => {
@@ -137,13 +137,45 @@ export default function LoginPage({ onSuccess }: { onSuccess: () => void }) {
     if (!emailCodeEnabled && loginView === 'code') setLoginView('password')
   }, [emailCodeEnabled, loginView])
 
-  // 分段切换（含同板块内点「登录」）都回到密码登录子视图并重置验证码提示
-  const resetCodeState = () => {
-    setHint('')
-    setCodeSent(false)
-    // 冷却按用途各自计时（找回 / 登录互不占用），切视图时清本地倒计时
-    setCooldown(0)
-  }
+  const codeAccountKey = (codeAccount ?? '').trim()
+
+  // 换账号后上一账号的发送状态（冷却 / 已发送 / 提示）不再适用
+  useEffect(() => {
+    resetCodeState()
+  }, [codeAccountKey, resetCodeState])
+
+  // 按用户名查询预留邮箱线索：输入停顿 250ms 再查，避免每敲一个字都打接口；
+  // 账号一变先回到「查询中」，不把上一个账号的线索挂在新账号下面
+  useEffect(() => {
+    if (loginView !== 'code' || !emailCodeEnabled) return
+    if (!codeAccountKey) {
+      setReservedHint(EMPTY_HINT)
+      return
+    }
+    let alive = true
+    setReservedHint({ account: codeAccountKey, loading: true, loaded: false, hint: null })
+    const timer = window.setTimeout(() => {
+      fetchEmailLoginHint(codeAccountKey)
+        .then((hint) => {
+          if (!alive) return
+          setReservedHint({ account: codeAccountKey, loading: false, loaded: true, hint })
+        })
+        .catch(() => {
+          if (!alive) return
+          // 接口不可用时退回本机已保存账号的预留邮箱线索，不阻塞登录
+          setReservedHint({
+            account: codeAccountKey,
+            loading: false,
+            loaded: true,
+            hint: localReservedHint(accounts, codeAccountKey),
+          })
+        })
+    }, 250)
+    return () => {
+      alive = false
+      window.clearTimeout(timer)
+    }
+  }, [loginView, emailCodeEnabled, codeAccountKey, accounts])
 
   const handleTabChange = (next: Tab) => {
     setTab(next)
@@ -151,7 +183,20 @@ export default function LoginPage({ onSuccess }: { onSuccess: () => void }) {
     resetCodeState()
   }
 
+  // 登录板块的三个子视图共用「账号」：密码登录里填的用户名切到验证码登录时保留，
+  // 在验证码视图改了用户名切回密码登录也带回去，避免用户重复输入
   const switchLoginView = (next: LoginView) => {
+    const typedAccount = ((form.getFieldValue('account') as string | undefined) ?? '').trim()
+    const typedCodeAccount = (
+      (codeForm.getFieldValue('account') as string | undefined) ?? ''
+    ).trim()
+    if (next === 'code' && typedAccount) {
+      codeForm.setFieldsValue({ account: typedAccount })
+    } else if (next === 'password' && typedCodeAccount) {
+      form.setFieldsValue({ account: typedCodeAccount })
+    } else if (next === 'reset' && typedAccount) {
+      resetForm.setFieldsValue({ account: typedAccount })
+    }
     setLoginView(next)
     resetCodeState()
   }
@@ -277,9 +322,18 @@ export default function LoginPage({ onSuccess }: { onSuccess: () => void }) {
   }
 
   const handleSendLoginCode = async () => {
+    const account = ((codeForm.getFieldValue('account') as string | undefined) ?? '').trim()
+    if (!account) {
+      message.warning('请先填写用户名')
+      return
+    }
+    if (reservedHint.account === account && reservedHint.loaded && !reservedHint.hint) {
+      message.warning('该账号未绑定预留邮箱，无法发送验证码')
+      return
+    }
     const email = ((codeForm.getFieldValue('email') as string | undefined) ?? '').trim()
     if (!email) {
-      message.warning('请先填写邮箱')
+      message.warning('请填写预留邮箱的完整地址')
       return
     }
     if (!isValidEmail(email)) {
@@ -289,7 +343,7 @@ export default function LoginPage({ onSuccess }: { onSuccess: () => void }) {
     if (cooldown > 0) return
     setSendingCode(true)
     try {
-      const result = await requestEmailLogin(email)
+      const result = await requestEmailLogin(email, account)
       setHint(result.message)
       if (result.sent) {
         setCodeSent(true)
@@ -300,7 +354,7 @@ export default function LoginPage({ onSuccess }: { onSuccess: () => void }) {
         setCooldown(result.retry_after)
         message.info(result.message)
       } else {
-        // 邮箱与预留邮箱不一致（或已停用）：没发码，不进入冷却，允许立刻重试
+        // 邮箱与预留邮箱不一致（或账号不可用）：没发码，不进入冷却，允许立刻重试
         setCodeSent(false)
         message.warning(result.message)
       }
@@ -400,12 +454,16 @@ export default function LoginPage({ onSuccess }: { onSuccess: () => void }) {
     </>
   )
 
+  // 该账号的预留邮箱线索已查完且为空：未绑定邮箱，无法走验证码登录
+  const reservedChecked = reservedHint.account === codeAccountKey && reservedHint.loaded
+  const reservedMissing = reservedChecked && !reservedHint.hint
+
   const codeLoginForm = (
     <>
       <div className="login-subhead">
         <div className="login-subhead__title">邮箱验证码登录</div>
         <div className="login-subhead__desc">
-          核对预留邮箱的前后几位，输入完整邮箱；匹配一致才会把验证码发往该预留邮箱。
+          先填写用户名，再核对它预留邮箱的前后几位；输入完整邮箱匹配一致后才会发送验证码。
         </div>
       </div>
       <Form<CodeLoginValues>
@@ -413,7 +471,7 @@ export default function LoginPage({ onSuccess }: { onSuccess: () => void }) {
         layout="vertical"
         onFinish={handleEmailCodeLogin}
         requiredMark={false}
-        initialValues={{ email: '' }}
+        initialValues={{ account: '', email: '', code: '' }}
       >
         {!emailCodeEnabled ? (
           <Alert
@@ -424,20 +482,39 @@ export default function LoginPage({ onSuccess }: { onSuccess: () => void }) {
             description="暂时无法发送验证码，请改用账号密码登录，或联系管理员配置 SMTP。"
           />
         ) : null}
-        {emailCodeEnabled && reservedHints.length > 0 ? (
-          <div className="login-reserved">
-            <div className="login-reserved__label">预留邮箱（中间已用 * 掩盖）</div>
-            <div className="login-reserved__masks">
-              {reservedHints.map((hint) => (
-                <span key={hint} className="login-reserved__mask">
-                  {hint}
-                </span>
-              ))}
+        <Form.Item
+          name="account"
+          label="用户名"
+          rules={[{ required: true, message: '请输入用户名或邮箱' }]}
+        >
+          <AccountPicker
+            accounts={accounts}
+            placeholder="用户名或邮箱"
+            autoComplete="username"
+            onPick={(item) => codeForm.setFieldsValue({ account: item.account })}
+            onForget={handleForgetAccount}
+          />
+        </Form.Item>
+        {emailCodeEnabled && codeAccountKey ? (
+          reservedMissing ? (
+            <Alert
+              type="warning"
+              showIcon
+              className="login-alert"
+              title="该账号未绑定预留邮箱"
+              description="无法使用验证码登录：请返回密码登录，或联系管理员在成员页为该账号绑定邮箱后再试。"
+            />
+          ) : (
+            <div className="login-reserved">
+              <div className="login-reserved__label">预留邮箱（中间已用 * 掩盖）</div>
+              <div className="login-reserved__masks">
+                <span className="login-reserved__mask">{reservedHint.hint ?? '查询中…'}</span>
+              </div>
+              <div className="login-reserved__desc">
+                请输入上面预留邮箱的完整地址；与预留邮箱匹配一致后才会发送验证码。
+              </div>
             </div>
-            <div className="login-reserved__desc">
-              请输入上面预留邮箱的完整地址；与预留邮箱匹配一致后才会发送验证码。
-            </div>
-          </div>
+          )
         ) : null}
         <Form.Item
           name="email"
@@ -455,8 +532,9 @@ export default function LoginPage({ onSuccess }: { onSuccess: () => void }) {
           <Input
             size="large"
             prefix={<MailOutlined />}
-            placeholder={reservedHints.length > 0 ? '输入预留的完整邮箱' : '绑定账号的完整邮箱'}
+            placeholder="输入预留的完整邮箱"
             autoComplete="email"
+            disabled={reservedMissing}
           />
         </Form.Item>
         <Form.Item label="验证码">
@@ -474,7 +552,9 @@ export default function LoginPage({ onSuccess }: { onSuccess: () => void }) {
               size="large"
               onClick={handleSendLoginCode}
               loading={sendingCode}
-              disabled={cooldown > 0 || !emailCodeEnabled}
+              disabled={
+                cooldown > 0 || !emailCodeEnabled || reservedMissing || reservedHint.loading
+              }
             >
               {cooldown > 0 ? `${cooldown}s 后重发` : codeSent ? '重新发送' : '发送验证码'}
             </Button>
@@ -491,7 +571,7 @@ export default function LoginPage({ onSuccess }: { onSuccess: () => void }) {
           size="large"
           block
           loading={submitting}
-          disabled={!emailCodeEnabled}
+          disabled={!emailCodeEnabled || reservedMissing}
         >
           登录
         </Button>

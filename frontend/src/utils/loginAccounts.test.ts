@@ -4,8 +4,7 @@ import type { SavedAccount } from '../services/auth'
 import {
   accountLabel,
   filterSavedAccounts,
-  reservedEmailOf,
-  resolveReservedHints,
+  localReservedHint,
   stepAccountIndex,
 } from './loginAccounts'
 
@@ -48,29 +47,22 @@ describe('已保存账号列表逻辑', () => {
     expect(accountLabel(account('alice'))).toBe('alice')
   })
 
-  it('预留邮箱取最近登录的已保存账号，账号本身是邮箱时旧记录也能兜底', () => {
-    expect(reservedEmailOf([])).toBeUndefined()
-    expect(reservedEmailOf([account('alice'), account('bob')])).toBeUndefined()
-    expect(
-      reservedEmailOf([
-        account('bob', { email: 'bob@example.com' }),
-        account('alice', { email: 'alice@example.com' }),
-      ]),
-    ).toBe('bob@example.com')
-    // 曾用验证码登录：账号字段就是邮箱，没有 email 字段也能取到
-    expect(reservedEmailOf([account('alice'), account('carol@example.com')])).toBe(
-      'carol@example.com',
-    )
-    // 非法邮箱值忽略
-    expect(reservedEmailOf([account('dave', { email: 'not-an-email' })])).toBeUndefined()
-  })
-
-  it('预留邮箱线索优先用服务端掩码，服务端为空时退回本机邮箱掩码', () => {
-    expect(resolveReservedHints(['a***e@example.com'])).toEqual(['a***e@example.com'])
-    expect(resolveReservedHints(['a***e@example.com'], 'alice@example.com')).toEqual([
-      'a***e@example.com',
-    ])
-    expect(resolveReservedHints([], 'alice@example.com')).toEqual(['a***e@example.com'])
-    expect(resolveReservedHints([])).toEqual([])
+  it('本机兜底的预留邮箱线索按用户名或邮箱匹配，命中后返回掩码', () => {
+    const accounts = [
+      account('bob', { email: 'bob@example.com' }),
+      account('alice', { email: 'alice@example.com' }),
+    ]
+    expect(localReservedHint(accounts, 'alice')).toBe('a***e@example.com')
+    expect(localReservedHint(accounts, 'ALICE')).toBe('a***e@example.com')
+    expect(localReservedHint(accounts, 'alice@example.com')).toBe('a***e@example.com')
+    // 未保存的账号但本身就是合法邮箱：直接按邮箱算
+    expect(localReservedHint(accounts, 'carol@example.com')).toBe('c***l@example.com')
+    expect(localReservedHint(accounts, 'bob')).toBe('b***b@example.com')
+    // 找不到 / 未绑定邮箱 / 非法值 / 空账号 → null
+    expect(localReservedHint(accounts, 'nobody')).toBeNull()
+    expect(localReservedHint([account('dave')], 'dave')).toBeNull()
+    expect(localReservedHint([account('dave', { email: 'not-an-email' })], 'dave')).toBeNull()
+    expect(localReservedHint(accounts, '   ')).toBeNull()
+    expect(localReservedHint([], '')).toBeNull()
   })
 })
