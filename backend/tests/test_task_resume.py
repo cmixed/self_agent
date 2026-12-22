@@ -279,6 +279,56 @@ def test_failure_at_first_node_is_resumable() -> None:
         assert any("规划器" in prompt or "规划" in prompt for prompt in planner_prompts)
 
 
+def test_rerun_accepts_task_run_over_whole_knowledge_base() -> None:
+    """「全部知识库」的任务结果会被冻结成 retrieval_mode=selected + 空原始选择，
+    重跑必须按 all 重新解析，而不是当成「指定范围但没选东西」返回 409。"""
+    import asyncio
+
+    from fastapi.testclient import TestClient
+
+    from app.api.deps import build_task_repository, get_task_service
+    from app.main import create_app
+
+    app = create_app()
+    with TestClient(app) as client:
+        # 数据库由应用启动时初始化，因此先起客户端再补种一条已完成的历史任务
+        repository = build_task_repository()
+        asyncio.run(
+            repository.start_run(task_id="task-all-done", user_id="u1testuser", query="写综述")
+        )
+        asyncio.run(
+            repository.finish_run(
+                task_id="task-all-done",
+                result={
+                    "task_id": "task-all-done",
+                    "status": "completed",
+                    "mode": "brief",
+                    "output_mode": "generate",
+                    "profile": {"mode": "brief", "allow_skills": False},
+                    # 与真实落库结果一致：all 被解析成 selected，scope 里原始选择为空
+                    "retrieval_mode": "selected",
+                    "scope": {
+                        "label": "全部可访问文档（5 篇）",
+                        "document_count": 5,
+                        "category_ids": [],
+                        "selected_document_ids": [],
+                    },
+                },
+            )
+        )
+
+        provider = ScriptedProvider([PLAN, OUTLINE_3])
+        app.dependency_overrides[get_task_service] = lambda: _working_service(provider)
+
+        response = client.post("/api/tasks/task-all-done/rerun")
+
+        assert response.status_code == 200, response.text
+        events = _parse_sse(response.text)
+        assert events[0]["event"] == "task_started"
+        assert events[0]["rerun_of"] == "task-all-done"
+        assert events[-1]["event"] == "task_completed"
+
+
 def test_rerun_creates_new_task_and_keeps_original() -> None:
     from fastapi.testclient import TestClient
 

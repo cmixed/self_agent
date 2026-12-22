@@ -869,35 +869,40 @@ async def rerun_task(
     user_memories = select_memories(memory_records, query=record.query)
 
     previous = record.result or {}
-    previous_scope = previous.get("scope") or None
+    previous_scope = previous.get("scope") or {}
     stored_retrieval_mode = previous.get("retrieval_mode")
-    if stored_retrieval_mode in {"all", "selected", "none"}:
-        rerun_retrieval_mode = stored_retrieval_mode
-    elif previous_scope and (
-        previous_scope.get("category_ids") or previous_scope.get("selected_document_ids")
-    ):
-        rerun_retrieval_mode = "selected"
+    # 结果的 scope 里存的是**用户原始选择**（category_ids / selected_document_ids）；
+    # 按「全部知识库」跑出来的结果会被冻结成 retrieval_mode=selected + 空选择 +
+    # 解析后的 document_ids，因此不能只看 retrieval_mode，要按原始选择还原请求。
+    original_scope = TaskScope(
+        category_ids=list(previous_scope.get("category_ids") or []),
+        document_ids=list(previous_scope.get("selected_document_ids") or []),
+    )
+    has_original_selection = bool(original_scope.category_ids or original_scope.document_ids)
+    if stored_retrieval_mode == "none":
+        requested_mode: RetrievalMode = "none"
+    elif stored_retrieval_mode == "selected" and has_original_selection:
+        requested_mode = "selected"
+    elif stored_retrieval_mode == "all":
+        requested_mode = "all"
+    elif stored_retrieval_mode not in ("all", "selected", "none") and has_original_selection:
+        # 旧记录没写 retrieval_mode：按原始选择推断
+        requested_mode = "selected"
     else:
-        rerun_retrieval_mode = "all"
-    # 旧记录可能标记 selected 却没有范围：安全退回 all，避免重跑直接 409
-    if rerun_retrieval_mode == "selected" and not previous_scope:
-        rerun_retrieval_mode = "all"
+        # 空选择的 selected（或旧记录缺字段）= 当初按「全部知识库」执行
+        requested_mode = "all"
 
-    # 重跑按原任务的范围**重新解析**：类别里新增的文档会被纳入（新一次运行）
-    rerun_scope = None
-    if rerun_retrieval_mode == "selected" and previous_scope:
-        rerun_visible = await documents.visible_document_ids(
-            user_id=user.user_id, is_admin=user.is_admin
-        )
-        _, rerun_scope = await _resolve_retrieval(
-            TaskScope(
-                category_ids=list(previous_scope.get("category_ids") or []),
-                document_ids=list(previous_scope.get("selected_document_ids") or []),
-            ),
-            categories,
-            "selected",
-            visible_ids=rerun_visible,
-        )
+    # 重跑按原任务的范围**重新解析**：类别里新增的文档会被纳入（新一次运行），
+    # 且与普通任务流一样冻结为当前成员可见的文档集合
+    rerun_visible = await documents.visible_document_ids(
+        user_id=user.user_id, is_admin=user.is_admin
+    )
+    rerun_retrieval_mode, rerun_scope = await _resolve_retrieval(
+        original_scope if has_original_selection else None,
+        categories,
+        requested_mode,
+        visible_ids=rerun_visible,
+    )
 
     previous_mode = previous.get("mode")
     rerun_depth = previous_mode if previous_mode in {"brief", "longform"} else "auto"
