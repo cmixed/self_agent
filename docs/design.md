@@ -15,6 +15,17 @@
 
 层次来自**色相 + 明度双差**，不是靠加阴影。只有一套青绿强调色，不再保留第二强调色。
 
+### 品牌图标
+
+- 源文件：`branding/app-icon.svg`（完整图标）与 `branding/app-icon-mark.svg`
+  （透明标记，用于 Android Adaptive Icon 前景）。
+- 构成：青绿渐变圆角底（`#128175 → #0F766E → #0B5F59`）+ 米白打开书本
+  （`#F4FAF8`）+ 薄荷四角星（`#A7EBDD`）。书本代表知识库，星代表 Agent / AI。
+- Web favicon 使用完整图标的副本 `frontend/public/favicon.svg`；Android 传统图标、
+  Adaptive Icon 与 App 内登录 / 启动页使用由同一 SVG 渲染出的 PNG，不手改 PNG。
+- 标记版是给青绿 / 深色背景用的，不直接放在浅色页面当 logo；浅色页面使用完整图标。
+  重新生成命令见 [`branding/README.md`](../branding/README.md)。
+
 ## 2. 颜色三层
 
 ```text
@@ -884,4 +895,3 @@ LangGraph saver，不是我们的契约，因此不写死表名，而是从 `sql
 - 当前色板仍只在 Web 的 `frontend/src/theme/` 与手机端的 `mobile/lib/theme.dart`
   各维护一份，**不是**跨端单一来源。若后续要扩展 iOS / Windows 或要求两端视觉一致，
   必须先把色板抽成语言无关的 token 源，再谈统一设计系统。
-

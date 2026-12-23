@@ -19,7 +19,8 @@
 > 客户端协议契约（鉴权 / 任务 SSE / 错误 / 本地状态）见
 > [`docs/client-contract.md`](./docs/client-contract.md)；
 > Flutter 统一 Web / Android / Windows 的可行性评估见
-> [`docs/flutter-feasibility.md`](./docs/flutter-feasibility.md)（当前尚未引入 Flutter）。
+> [`docs/flutter-feasibility.md`](./docs/flutter-feasibility.md)（当前按方案 A 落地了精简手机端）；
+> 品牌图标源文件与生成方式见 [`branding/README.md`](./branding/README.md)。
 
 ## 技术栈
 
@@ -55,6 +56,7 @@
 ```text
 .
 ├── AGENTS.md              # 项目规范（架构 / 边界 / 开发顺序）
+├── branding/              # 品牌图标 SVG 源文件（Web / Android 共用）
 ├── backend/
 │   ├── .env.example       # 环境变量样例（复制为 backend/.env 使用）
 │   ├── pyproject.toml
@@ -78,9 +80,9 @@
 │   ├── src/pages/         # 页面：工作台 / 知识库 / 技能 / 预设任务 /
 │   │                      #   任务历史 / 长期记忆 / 模型服务 / 设置
 │   └── src/types/         # 类型定义
-├── mobile/                # Flutter 精简手机版（登录 / 任务 / 进度 / 结果 / 历史）
+├── mobile/                # Flutter 精简手机版（任务闭环 + 技能/知识库只读 + 外观）
 │   ├── lib/               # core（API / SSE / DTO）、screens、state、widgets
-│   ├── test/              # SSE 解析 / 地址规范化 / 任务状态归并
+│   ├── test/              # SSE / 地址 / 任务 / 主题 / 只读页面测试
 │   └── README.md          # 手机端范围与运行方式
 ├── docker/                # 容器镜像与 nginx 配置（本地开发不使用）
 ├── compose.yaml           # 本地构建并运行：nginx 前端 + FastAPI 后端

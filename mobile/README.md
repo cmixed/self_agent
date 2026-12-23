@@ -4,6 +4,10 @@
 重写。它复用同一套 FastAPI 后端与 [客户端协议契约](../docs/client-contract.md)，
 覆盖最常用的任务闭环，以及技能、知识库的只读浏览。
 
+桌面图标、启动页 / 登录页图标统一来自仓库根目录的
+[`branding/app-icon.svg`](../branding/app-icon.svg)，生成方式见
+[`branding/README.md`](../branding/README.md)。
+
 ## 当前覆盖范围
 
 已实现：
@@ -40,6 +44,7 @@ mobile/
 │   ├── widgets/           # 状态胶囊、Markdown、只读提示等共享组件
 │   ├── utils/             # 时间与状态格式化
 │   └── theme.dart         # Material 3 主题（青绿品牌色）
+├── assets/brand/          # 由 branding/app-icon.svg 渲染的 App 内图标
 ├── test/                  # SSE、地址、任务状态、主题、只读页面
 └── android/               # Android 工程（compileSdk / targetSdk = 36）
 ```

@@ -1192,3 +1192,31 @@ APK 安装与视觉验收仍待在有设备的环境完成。后端未改，未�
 重新构建 release APK 并安装到 `emulator-5554`，验证深色切换、重启后保持深色、
 知识库列表 / 详情（含分类与文档权限标签）、技能列表；技能详情的导航与指令正文由
 widget 测试覆盖。真机体验与页面视觉验收仍待完成。
+
+### 统一品牌图标与 Android 启动图标
+
+**变更**：
+
+- 新增 `branding/app-icon.svg`（完整图标）与 `branding/app-icon-mark.svg`（透明标记），
+  以及 [`branding/README.md`](../branding/README.md) 的颜色 / 用法 / 重新生成说明。
+  图标为青绿渐变圆角底 + 米白打开书本 + 薄荷四角星，代表知识库与智能助手。
+- Web favicon 替换为同一图标的副本 `frontend/public/favicon.svg`。
+- Android 图标全部替换：传统 `mipmap-*/ic_launcher.png`、Adaptive Icon
+  `mipmap-anydpi-v26/ic_launcher.xml` + 前景 `ic_launcher_foreground.png` +
+  渐变背景 `drawable/ic_launcher_background.xml`。
+- 手机端启动页与登录页的通用星标替换为 `mobile/assets/brand/app-icon.png`，
+  该 PNG 由 `branding/app-icon.svg` 渲染。
+- 更新 `AGENTS.md` 的单一来源表、根 `README.md`、`docs/design.md`、
+  `mobile/README.md`。
+- 新增 `frontend/src/theme/brandAssets.test.ts`：断言 Web favicon 与
+  `branding/app-icon.svg` 内容一致，避免后续只改一边。
+
+**原因**：手机端原来使用 Flutter 默认图标，Web favicon 还是旧的蓝色文档图标，
+与当前唯一青绿强调色不一致；需要一份语言无关的 SVG 源文件，同时给 Android 和
+后续 Web 使用。
+
+**验证**：SVG 已按 16 / 32 / 64 / 512 像素渲染检查；前端 `npm run check`、
+`npm test`（215 passed）、`npm run build` 通过；手机端 `flutter analyze`
+0 issues、`flutter test` 15 passed；重新构建 release APK 并安装到
+`emulator-5554`，系统 App info 显示新的 Adaptive Icon，App 可正常启动。重新生成
+PNG 的命令记录在 `branding/README.md`。

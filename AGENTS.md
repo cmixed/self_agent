@@ -29,6 +29,7 @@ Web / Android / Windows 的可行性评估见 `docs/flutter-feasibility.md`。
 | Agent State | `backend/app/models/state.py` |
 | LLM Provider | `backend/app/llm/` + `llm_providers` 表 |
 | 前端色板 | `frontend/src/theme/config.ts` |
+| 品牌图标 | `branding/app-icon.svg`（Web favicon 为同文件副本） |
 | 材质角色 `--ws-*` | `frontend/src/theme/cssVars.ts` |
 | 布局尺度 | `theme/config.ts` 的 `LAYOUT` + `index.css` 的 `--ws-*` |
 | 技能内容 | `data/skills/<id>/SKILL.md`，只经 `app/skills/store.py` 读写 |
