@@ -80,14 +80,18 @@ class _SplashScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
     return Scaffold(
       body: Center(
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(Icons.auto_awesome, size: 56, color: scheme.primary),
-            const SizedBox(height: 16),
+            Image.asset(
+              'assets/brand/app-icon.png',
+              width: 72,
+              height: 72,
+              semanticLabel: '团队知识库助手',
+            ),
+            const SizedBox(height: 18),
             Text(
               '团队知识库助手',
               style: Theme.of(context).textTheme.titleLarge

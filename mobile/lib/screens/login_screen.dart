@@ -95,8 +95,15 @@ class _LoginScreenState extends State<LoginScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    Icon(Icons.auto_awesome, size: 52, color: scheme.primary),
-                    const SizedBox(height: 12),
+                    Center(
+                      child: Image.asset(
+                        'assets/brand/app-icon.png',
+                        width: 72,
+                        height: 72,
+                        semanticLabel: '团队知识库助手',
+                      ),
+                    ),
+                    const SizedBox(height: 14),
                     Text(
                       '团队知识库助手',
                       textAlign: TextAlign.center,

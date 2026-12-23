@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img" aria-labelledby="title desc">
+  <title id="title">团队知识库助手</title>
+  <desc id="desc">青绿色圆角方块上的一册打开的书，书页上方有一枚四角星，表示知识库与智能助手。</desc>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#128175"/>
+      <stop offset="0.55" stop-color="#0F766E"/>
+      <stop offset="1" stop-color="#0B5F59"/>
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="112" fill="url(#bg)"/>
+  <g id="mark">
+    <path d="M256 196C232 164 180 152 126 152V368C180 368 232 382 256 408Z" fill="#F4FAF8"/>
+    <path d="M256 196C280 164 332 152 386 152V368C332 368 280 382 256 408Z" fill="#F4FAF8"/>
+    <path d="M256 196V408" stroke="#0F766E" stroke-width="12" stroke-linecap="round"/>
+    <g stroke="#0F766E" stroke-width="10" stroke-linecap="round" opacity="0.72">
+      <path d="M158 226H220"/>
+      <path d="M158 262H220"/>
+      <path d="M158 298H220"/>
+      <path d="M292 226H354"/>
+      <path d="M292 262H354"/>
+      <path d="M292 298H354"/>
+    </g>
+    <path d="M256 104C259 128 266 136 286 140C266 144 259 152 256 176C253 152 246 144 226 140C246 136 253 128 256 104Z" fill="#A7EBDD"/>
+  </g>
+</svg>
