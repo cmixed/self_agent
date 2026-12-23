@@ -1122,3 +1122,24 @@ flutter build apk --release 成功（app-release.apk 约 54MB，模板使用 deb
 
 当前环境是无 Android 设备的 WSL，`adb devices` 为空；SSE 真机刷新、切后台重连、
 APK 安装与视觉验收仍待在有设备的环境完成。后端未改，未运行后端门禁。
+
+### 独立后端启动脚本 `run-backend.sh`
+
+**变更**：
+
+- 新增根目录 `run-backend.sh`：只启动 FastAPI 后端，默认监听 `0.0.0.0:8000`，
+  供 Web 与 WSL + Windows Android 模拟器 / 真机共用；支持 `BACKEND_HOST` /
+  `BACKEND_PORT` / `BACKEND_RELOAD` 环境变量与 `--help`。
+- 脚本会 `unset VIRTUAL_ENV`（忽略旧终端里指向旧仓库的激活环境），并检查
+  `backend/.venv/bin/uvicorn` 的 shebang；若仍指向失效路径则给出重建命令。
+- 文档补充：根 `README.md`、`mobile/README.md` 说明不要与 `run.sh` 同时启动后端；
+  Web 另开终端 `cd frontend && npm run dev`。`.dockerignore` 排除该脚本。
+
+**原因**：`run.sh` 的后端只监听 `127.0.0.1` 且同时启动 Web，手机 / Android 模拟器
+需要单独的后端入口；仓库从 `self_agent` 改名后，旧 `backend/.venv` 的脚本 shebang
+与旧 `VIRTUAL_ENV` 会导致 `uv run` 报 `Failed to spawn: uvicorn`，需要给出可操作的
+排查与修复命令。
+
+**验证**：`bash -n run-backend.sh`、`./run-backend.sh --help` 通过；本机用
+`BACKEND_PORT=8765 BACKEND_RELOAD=0 ./run-backend.sh` 启动，`GET /api/health`
+返回 200，Embedding 预热完成。后端代码未改。

@@ -1289,6 +1289,8 @@ MAX_RETRIES=2
 - 任务协议按 `docs/client-contract.md`：`TaskRunState` 负责事件归并，只展示结构化
   阶段与正文增量，不展示隐藏推理；SSE 断开不等于取消，重连用
   `GET /api/tasks/{id}/stream` 或读取详情。
+- 手机 / 模拟器联调使用仓库根 `./run-backend.sh`（默认监听 `0.0.0.0:8000`）；不要与
+  `./run.sh` 同时启动第二个后端，Web 需要时另开终端 `cd frontend && npm run dev`。
 - 手机端改动必须通过 `cd mobile && flutter analyze && flutter test`；新增 Android
   页面时复用 `TaskRunState` / `ApiClient`，不要另写一套任务状态机。
 

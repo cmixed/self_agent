@@ -356,6 +356,16 @@ vp -C frontend check   # check / lint / fmt 是 workspace 级命令，需指定�
 后端与 [`docs/client-contract.md`](./docs/client-contract.md)，任务在服务端执行，
 切后台 / 断网不会取消任务。
 
+手机 / 模拟器联调时，用单独的脚本启动监听 `0.0.0.0` 的后端（Web 可另开终端）：
+
+```bash
+./run-backend.sh                     # 后端监听 0.0.0.0:8000，供 Web + 手机/模拟器共用
+# 需要 Web 时另开终端：
+cd frontend && npm run dev
+```
+
+不要同时运行 `./run.sh` 和 `./run-backend.sh`（两者都会启动 8000 端口的后端）。
+
 ```bash
 cd mobile
 flutter pub get

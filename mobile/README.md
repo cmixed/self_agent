@@ -62,12 +62,16 @@ flutter test
 
 ### 1. 让后端可被手机访问
 
-手机不能访问 `127.0.0.1`。在电脑上以局域网地址启动后端（WSL / 容器注意端口转发）：
+手机不能访问 `127.0.0.1`。在仓库根目录用 `run-backend.sh` 启动后端（默认监听
+`0.0.0.0:8000`）：
 
 ```bash
-cd backend
-uv run uvicorn app.main:app --host 0.0.0.0 --port 8000
+./run-backend.sh
 ```
+
+脚本会忽略 shell 里可能残留的旧 `VIRTUAL_ENV`，并检查 `backend/.venv` 的脚本
+是否仍指向已失效的旧仓库路径。Web 前端需要时另开终端运行
+`cd frontend && npm run dev`；不要同时运行 `./run.sh`，否则会争用 8000 端口。
 
 登录页的服务器地址填 `http://<电脑局域网 IP>:8000/api`。Android 模拟器可用
 `http://10.0.2.2:8000/api`（默认值）。
@@ -131,3 +135,29 @@ APK 构建留在本地或发布流水线完成。
 产物在 `build/app/outputs/flutter-apk/`。真机 / 模拟器上的端到端验收（SSE 逐段
 刷新、断线重连、APK 安装）需要在有 Android 设备的环境中完成；当前环境已能构建
 debug / release APK 与运行 Dart 测试，但 `adb devices` 没有可用设备，尚未做真机验收。
+
+## 常见问题
+
+### `Failed to spawn: uvicorn` / `VIRTUAL_ENV` 不匹配
+
+仓库曾从 `self_agent` 改名为 `team-kb-agent`。如果旧终端里还激活着旧虚拟环境，
+会看到类似：
+
+```text
+warning: `VIRTUAL_ENV=/home/.../self_agent/backend/.venv` does not match ...
+error: Failed to spawn: uvicorn
+```
+
+原因通常是 `backend/.venv` 中 `uvicorn` 等控制台脚本的 shebang 仍指向旧仓库路径。
+请在仓库根目录执行：
+
+```bash
+deactivate 2>/dev/null || unset VIRTUAL_ENV
+rm -rf backend/.venv
+cd backend && uv sync
+cd ..
+./run-backend.sh
+```
+
+之后用 `./run-backend.sh` 启动即可；它会忽略残留的旧 `VIRTUAL_ENV`，并在 venv
+仍指向失效路径时给出重建提示。
