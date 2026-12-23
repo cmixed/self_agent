@@ -1163,3 +1163,32 @@ APK 安装与视觉验收仍待在有设备的环境完成。后端未改，未�
 **验证**：`cd mobile && flutter analyze` 0 issues、`flutter test` 12 passed；
 重新构建并安装 release APK 到 `emulator-5554`，从任务历史打开
 `f9abeea2-cc32-47e1-a6d6-eb298c3e7370`，标题、正文与校验引用块正常呈现。
+
+### 手机端深色模式与技能 / 知识库只读界面
+
+**变更**：
+
+- 新增 `mobile/lib/state/theme_controller.dart`：外观三态（跟随系统 / 浅色 / 深色）
+  存本机 `SharedPreferences`（`mobile.theme_mode`）；`TeamKbApp` 用其驱动
+  `MaterialApp.themeMode`。`我的 → 外观` 提供分段选择。
+- 底部导航扩为「任务 / 历史 / 知识库 / 技能 / 我的」；新增：
+  - `KnowledgePage` / `KnowledgeDetailPage`：只读知识库列表、文档列表、分类与权限
+    标签；无权限的知识库不可进入详情。
+  - `SkillsPage` / `SkillDetailPage`：只读技能列表、指令正文、附件内容。
+  - `KnowledgeController` / `SkillsController`、只读 API 方法，以及知识库 / 文档 /
+    分类 / 技能 / 附件 DTO。
+  - `ReadOnlyNotice`、`InfoChip`、`ErrorView`、`EmptyView`、`InlineError` 共享组件。
+- 新增测试：主题读写、暗色 / 浅色主题下的只读页面导航与渲染；`flutter test`
+  共 15 个通过。
+- 同步更新根 `README.md`、`mobile/README.md`、`AGENTS.md`、`docs/architecture.md`、
+  `docs/design.md`、`docs/standards.md`，把「手机端只做任务闭环」改为「任务闭环 +
+  技能 / 知识库只读浏览」。
+
+**原因**：手机端此前只跟随系统主题，无法在系统浅色时单独切换深色；知识库与技能
+在 Web 端可用但手机端完全没有入口。先提供只读浏览满足查看需求，同时不引入上传、
+编辑、共享等高风险写操作。
+
+**验证**：`cd mobile && flutter analyze` 0 issues、`flutter test` 15 passed；
+重新构建 release APK 并安装到 `emulator-5554`，验证深色切换、重启后保持深色、
+知识库列表 / 详情（含分类与文档权限标签）、技能列表；技能详情的导航与指令正文由
+widget 测试覆盖。真机体验与页面视觉验收仍待完成。

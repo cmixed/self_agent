@@ -136,7 +136,7 @@ DeepSeek API 与 OpenAI API 格式兼容，因此项目可以通过统一的 LLM
 ### Mobile（精简手机版）
 
 - Flutter 3.50 · Dart 3.14 · Material 3
-- Android 优先；目录 `mobile/`，只做任务闭环，完整功能留在 Web
+- Android 优先；目录 `mobile/`，做任务闭环与技能 / 知识库只读浏览，完整管理功能留在 Web
 
 ### 可选/后续
 
@@ -1281,11 +1281,13 @@ MAX_RETRIES=2
 
 ### 手机端（Flutter，`mobile/`）
 
-- 定位是**精简伴侣 App**，只做：登录 / 注册、提交任务、SSE 进度、结果、历史、
-  退出登录；知识库管理、技能、预设、团队、模型服务留在 Web，不要为了对齐 Web
-  把桌面交互塞进手机。
+- 定位是**精简伴侣 App**，做：登录 / 注册、提交任务、SSE 进度、结果、历史、
+  技能与知识库**只读浏览**、外观（跟随系统 / 浅色 / 深色）、退出登录；上传、
+  编辑、共享、预设、团队、模型服务留在 Web，不要为了对齐 Web 把桌面交互塞进手机。
 - 平台先 Android；API 前缀在登录页可配（默认 `http://10.0.2.2:8000/api`，
   真机填电脑局域网 IP），令牌只进安全存储，不保存密码。
+- 外观模式只存本机 `SharedPreferences`（`mobile.theme_mode`），由 `ThemeController`
+  驱动 `MaterialApp.themeMode`；不要写进服务端用户偏好。
 - 任务协议按 `docs/client-contract.md`：`TaskRunState` 负责事件归并，只展示结构化
   阶段与正文增量，不展示隐藏推理；SSE 断开不等于取消，重连用
   `GET /api/tasks/{id}/stream` 或读取详情。
@@ -1629,7 +1631,8 @@ CI 的 Quality workflow 会在每个 PR 上执行：
 - `frontend/src/state/*.test.tsx`：导航与任务运行状态（`services/api` 全部 Mock，
   用事件序列驱动状态机）；
 - `frontend/src/theme/*.test.ts`：主题 token 完整性与 CSS 兜底一致性。
-- `mobile/test/*.dart`：SSE 解析、服务器地址规范化、任务事件状态归并；
+- `mobile/test/*.dart`：SSE 解析、服务器地址规范化、任务事件状态归并、主题持久化、
+  只读页面导航与渲染；
   命令为 `cd mobile && flutter analyze && flutter test`。
 
 新增交互组件时优先抽出纯函数/归并函数再测试，不要为了测试引入浏览器 E2E。

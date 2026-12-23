@@ -346,15 +346,16 @@ vp -C frontend check   # check / lint / fmt 是 workspace 级命令，需指定�
 
 ## 手机端（Flutter，精简版）
 
-`mobile/` 是与 Web 并行的 Flutter Android 伴侣 App，只覆盖核心闭环：
+`mobile/` 是与 Web 并行的 Flutter Android 伴侣 App，覆盖核心闭环与只读浏览：
 
 ```text
 登录 / 注册 → 提交任务 → SSE 进度 → 结果（Markdown + 来源 + 校验）→ 历史
 ```
 
-知识库管理、技能、预设、团队管理、模型服务等完整功能仍在 Web 端。手机端复用同一
-后端与 [`docs/client-contract.md`](./docs/client-contract.md)，任务在服务端执行，
-切后台 / 断网不会取消任务。
+手机端可直接浏览知识库、文档、技能与附件（只读）；上传、编辑、共享、预设、团队
+管理、模型服务等完整功能仍在 Web 端。外观支持跟随系统 / 浅色 / 深色并保存在本机。
+手机端复用同一后端与 [`docs/client-contract.md`](./docs/client-contract.md)，任务在
+服务端执行，切后台 / 断网不会取消任务。
 
 手机 / 模拟器联调时，用单独的脚本启动监听 `0.0.0.0` 的后端（Web 可另开终端）：
 

@@ -416,12 +416,13 @@ state/              React 状态与事件到界面的归并
   [`docs/flutter-feasibility.md`](./flutter-feasibility.md)：结论是技术上可行但属于
   重写，Web 是最大风险点；当前推荐保留 React Web，Flutter 先覆盖原生端，
   是否统一三端以最小 PoC 的结果决定。
-- `mobile/` 已按这个方向落地精简 Android 版（Flutter 3.50）：只覆盖登录 / 注册、
-  提交任务、SSE 进度、结果与历史。它复用同一后端与协议契约，但不共享 Web 的
-  React 组件；手机端事件归并在 `mobile/lib/state/task_runner.dart`，API / SSE /
-  DTO 在 `mobile/lib/core/`。任务在服务端执行，手机端断线只重连、不取消任务。
-- 手机端暂不提供知识库管理、技能、预设、团队、模型服务等桌面功能，也不做
-  iOS / Windows；范围与运行方式见 [`mobile/README.md`](../mobile/README.md)。
+- `mobile/` 已按这个方向落地精简 Android 版（Flutter 3.50）：覆盖登录 / 注册、
+  提交任务、SSE 进度、结果、历史，以及技能与知识库的只读浏览；外观支持跟随系统 /
+  浅色 / 深色并保存在本机。它复用同一后端与协议契约，但不共享 Web 的 React 组件；
+  手机端事件归并在 `mobile/lib/state/task_runner.dart`，API / SSE / DTO 在
+  `mobile/lib/core/`。任务在服务端执行，手机端断线只重连、不取消任务。
+- 手机端不提供知识库上传 / 删除 / 共享、技能编辑、预设、团队、模型服务等管理功能，
+  也不做 iOS / Windows；范围与运行方式见 [`mobile/README.md`](../mobile/README.md)。
 - 主题 token 目前仍只在 `frontend/src/theme/` 定义；手机端先用 Material 3 色板
   近似品牌青绿。真正要统一两端视觉前，必须先把色板抽成跨端共享源，否则会分叉。
 

@@ -2,7 +2,7 @@
 
 这是与 Web 前端并行的 **Flutter 手机端伴侣 App**（Android 优先），不是 Web 的
 重写。它复用同一套 FastAPI 后端与 [客户端协议契约](../docs/client-contract.md)，
-只覆盖最常用的任务闭环。
+覆盖最常用的任务闭环，以及技能、知识库的只读浏览。
 
 ## 当前覆盖范围
 
@@ -15,14 +15,18 @@
 - 终止任务、继续生成（有检查点时）、重新生成
 - 结果展示：Markdown 正文、参考来源、校验提示、失败章节、模型用量
 - 任务历史：最近任务列表、打开历史结果、下拉刷新
+- 技能只读：技能列表、指令正文、附件内容查看
+- 知识库只读：知识库列表、文档列表、分类与当前权限标签
+- 外观：跟随系统 / 浅色 / 深色，选择结果保存在本机
 - 退出登录；服务器地址在登录页配置并持久化
 
 暂不包含（继续留在 Web 端）：
 
-- 知识库文件上传、类别管理、共享 / 审批、权限矩阵
-- 技能、预设任务、长期记忆管理
+- 知识库上传、类别管理、共享 / 审批、权限矩阵（仅提供只读浏览）
+- 技能新建 / 编辑 / 导入 / 删除（仅提供只读浏览）
+- 预设任务、长期记忆管理
 - 团队管理、MCP 令牌、对外接口密钥、AI 助理
-- 模型服务 / Provider 管理、邮箱验证码登录与找回密码、主题设置
+- 模型服务 / Provider 管理、邮箱验证码登录与找回密码
 - iOS / Windows 端、推送通知、本地离线缓存
 
 ## 目录
@@ -31,12 +35,12 @@
 mobile/
 ├── lib/
 │   ├── core/              # API 客户端、SSE 解析、DTO、服务器地址规范化
-│   ├── screens/           # 登录、首页（任务 / 历史 / 我的）、任务页
-│   ├── state/             # Session / 任务状态归并 / 历史控制器
-│   ├── widgets/           # 状态胶囊等共享组件
+│   ├── screens/           # 登录、首页（5 个标签）、任务页、只读详情
+│   ├── state/             # Session / 任务 / 历史 / 知识库 / 技能 / 主题
+│   ├── widgets/           # 状态胶囊、Markdown、只读提示等共享组件
 │   ├── utils/             # 时间与状态格式化
 │   └── theme.dart         # Material 3 主题（青绿品牌色）
-├── test/                  # SSE 解析、地址规范化、任务状态归并
+├── test/                  # SSE、地址、任务状态、主题、只读页面
 └── android/               # Android 工程（compileSdk / targetSdk = 36）
 ```
 
@@ -117,7 +121,7 @@ flutter build apk --release          # 需先配置正式签名；当前模板�
 
 ```text
 flutter analyze       0 issues
-flutter test          12 passed
+flutter test          15 passed
 flutter build apk --debug    成功（约 190MB）
 flutter build apk --release  成功（约 54MB，模板使用 debug 签名）
 ```
@@ -130,13 +134,16 @@ flutter build apk --release  成功（约 54MB，模板使用 debug 签名）
   历史详情展示。
 - `widgets/markdown_view.dart`：结果 Markdown 在 `material_ui` 主题下可渲染
   （防止旧 `ThemeData` 缺字号导致结果区空白）。
+- `state/theme_controller.dart`：外观模式的读取与持久化。
+- `screens/knowledge_page.dart` / `screens/skills_page.dart`：只读列表到详情页的
+  导航与渲染。
 
 CI 的 Quality workflow 在 `mobile/**` 变更时运行 `flutter analyze` 与 `flutter test`；
 APK 构建留在本地或发布流水线完成。
 
-产物在 `build/app/outputs/flutter-apk/`。真机 / 模拟器上的端到端验收（SSE 逐段
-刷新、断线重连、APK 安装）需要在有 Android 设备的环境中完成；当前环境已能构建
-debug / release APK 与运行 Dart 测试，但 `adb devices` 没有可用设备，尚未做真机验收。
+产物在 `build/app/outputs/flutter-apk/`。已在 Android 模拟器（`emulator-5554`）
+安装 release APK，验证任务结果渲染、深色模式切换与持久化、知识库 / 技能只读界面；
+实体真机上的 SSE 逐段刷新、断线重连与 APK 安装仍待完成。
 
 ## 常见问题
 
