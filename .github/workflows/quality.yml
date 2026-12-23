@@ -6,9 +6,9 @@ name: Quality
 # 于是 `app/core/agent_graph.py` 的节点签名问题长期没人发现。
 # 规则与 Pylance 一致（同一引擎），配置见 backend/pyrightconfig.json。
 #
-# 后端与前端各一个 job：后端 ruff / pyright / pytest，前端 vp check / test / build。
-# 两个 job 共享同一组触发路径（GitHub 原生不支持 job 级 paths，任一相关路径变更
-# 都会执行两个 job）。若后续需要只跑受影响的一侧，把它拆成两个 workflow。
+# 后端、前端、手机端各一个 job：后端 ruff / pyright / pytest，前端 vp check / test /
+# build，手机端 flutter analyze / test。三个 job 共享同一组触发路径（GitHub 原生不
+# 支持 job 级 paths，任一相关路径变更都会执行三个 job）。
 
 on:
   push:
@@ -16,11 +16,13 @@ on:
     paths:
       - "backend/**"
       - "frontend/**"
+      - "mobile/**"
       - ".github/workflows/quality.yml"
   pull_request:
     paths:
       - "backend/**"
       - "frontend/**"
+      - "mobile/**"
       - ".github/workflows/quality.yml"
   workflow_dispatch:
 
@@ -101,3 +103,29 @@ jobs:
 
       - name: Build
         run: npm run build
+
+  mobile:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: mobile
+
+    steps:
+      - uses: actions/checkout@v5
+
+      # 手机端只跑纯 Dart 测试与静态检查，不在这里构建 APK（构建需要 Android SDK / NDK）。
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: "3.50.4"
+          channel: stable
+          cache: true
+
+      - name: Install dependencies
+        run: flutter pub get
+
+      - name: Analyze
+        run: flutter analyze
+
+      - name: Test
+        run: flutter test
