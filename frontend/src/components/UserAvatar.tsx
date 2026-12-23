@@ -1,7 +1,7 @@
 import { Avatar } from 'antd'
 import { useEffect, useState } from 'react'
 
-import { authFetch } from '../services/auth'
+import { authFetch, memberAvatarUrl } from '../services/auth'
 
 /**
  * 带头像的成员标识。
@@ -29,7 +29,7 @@ async function fetchAvatar(userId: string, avatar: string): Promise<string | nul
 
   const task = (async () => {
     try {
-      const response = await authFetch(`/api/profile/avatar/${encodeURIComponent(userId)}`)
+      const response = await authFetch(memberAvatarUrl(userId))
       if (!response.ok) return null
       const blob = await response.blob()
       const url = URL.createObjectURL(blob)

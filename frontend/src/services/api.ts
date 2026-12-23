@@ -56,8 +56,9 @@ import type {
 
 import { authFetch, getToken } from './auth'
 import { cachedResource, invalidateResources } from './resourceCache'
-
-const API_BASE = '/api'
+import { apiUrl } from '../client/config'
+import { SseParser } from '../client/sse'
+import type { SseFrame } from '../client/sse'
 
 /** 列表类数据的短 TTL：写操作会主动 invalidate，TTL 只兜底跨标签页等遗漏。 */
 const DOCUMENTS_TTL_MS = 10_000
@@ -97,7 +98,7 @@ async function toApiError(response: Response): Promise<ApiError> {
 }
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
-  const response = await authFetch(`${API_BASE}${path}`, {
+  const response = await authFetch(apiUrl(path), {
     headers: { 'Content-Type': 'application/json' },
     ...init,
   })
@@ -112,7 +113,7 @@ async function uploadForPreview<T>(path: string, file: File): Promise<T> {
   const body = new FormData()
   body.append('file', file)
   // 不要手动设置 Content-Type：浏览器需要自己生成 multipart boundary
-  const response = await authFetch(`${API_BASE}${path}`, { method: 'POST', body })
+  const response = await authFetch(apiUrl(path), { method: 'POST', body })
   if (!response.ok) {
     throw await toApiError(response)
   }
@@ -121,7 +122,7 @@ async function uploadForPreview<T>(path: string, file: File): Promise<T> {
 
 /** 统一导出流程：下载后端打包好的文件，并保留响应中的文件名。 */
 async function downloadPackage(path: string): Promise<{ blob: Blob; filename: string }> {
-  const response = await authFetch(`${API_BASE}${path}`)
+  const response = await authFetch(apiUrl(path))
   if (!response.ok) {
     throw await toApiError(response)
   }
@@ -305,7 +306,7 @@ async function streamSse(
   // headers 可能是 HeadersInit（数组/Headers/对象），用 Headers 归一化后再覆盖
   const headers = new Headers(init.headers)
   headers.set('Accept', 'text/event-stream')
-  const response = await authFetch(`${API_BASE}${path}`, {
+  const response = await authFetch(apiUrl(path), {
     ...init,
     headers,
     signal,
@@ -320,24 +321,21 @@ async function streamSse(
 
   const reader = response.body.getReader()
   const decoder = new TextDecoder()
-  let buffer = ''
+  const parser = new SseParser()
+  const emit = (frames: SseFrame[]) => {
+    for (const frame of frames) {
+      if (!frame.data) continue
+      onEvent(JSON.parse(frame.data) as TaskEvent)
+    }
+  }
 
   while (true) {
     const { done, value } = await reader.read()
     if (done) break
-    buffer += decoder.decode(value, { stream: true })
-
-    let separator = buffer.indexOf('\n\n')
-    while (separator !== -1) {
-      const frame = buffer.slice(0, separator)
-      buffer = buffer.slice(separator + 2)
-      for (const line of frame.split('\n')) {
-        if (!line.startsWith('data: ')) continue
-        onEvent(JSON.parse(line.slice('data: '.length)) as TaskEvent)
-      }
-      separator = buffer.indexOf('\n\n')
-    }
+    emit(parser.feed(decoder.decode(value, { stream: true })))
   }
+  emit(parser.feed(decoder.decode()))
+  emit(parser.flush())
 }
 
 // --- 知识库文档 ---
@@ -643,7 +641,7 @@ export function uploadDocument(
     form.append('file', file)
     if (kbId) form.append('kb_id', kbId)
     const xhr = new XMLHttpRequest()
-    xhr.open('POST', `${API_BASE}/documents/upload`)
+    xhr.open('POST', apiUrl('/documents/upload'))
     const token = getToken()
     if (token) {
       xhr.setRequestHeader('Authorization', `Bearer ${token}`)
@@ -690,7 +688,7 @@ export function uploadDocument(
 
 /** 知识库文档原文件的访问地址（download=true 时为附件下载，否则内联预览）。 */
 export function documentFileUrl(documentId: string, download = false): string {
-  return `${API_BASE}/documents/${documentId}/content${download ? '?download=true' : ''}`
+  return apiUrl(`/documents/${documentId}/content${download ? '?download=true' : ''}`)
 }
 
 // --- 知识库导入 / 导出 ---
@@ -749,7 +747,7 @@ export function updateSkill(
 }
 
 export async function deleteSkill(skillId: string): Promise<void> {
-  const response = await authFetch(`${API_BASE}/skills/${encodeURIComponent(skillId)}`, {
+  const response = await authFetch(apiUrl(`/skills/${encodeURIComponent(skillId)}`), {
     method: 'DELETE',
   })
   if (!response.ok) {
@@ -784,7 +782,7 @@ export function updateSkillResource(
 
 export async function deleteSkillResource(skillId: string, resourceId: string): Promise<void> {
   const response = await authFetch(
-    `${API_BASE}/skills/${encodeURIComponent(skillId)}/resources/${encodeURIComponent(resourceId)}`,
+    apiUrl(`/skills/${encodeURIComponent(skillId)}/resources/${encodeURIComponent(resourceId)}`),
     { method: 'DELETE' },
   )
   if (!response.ok) {
@@ -799,7 +797,7 @@ export async function previewSkillImport(file: File): Promise<SkillImportPreview
   const body = new FormData()
   body.append('file', file)
   // 注意：不要设置 Content-Type，浏览器需要自己带 multipart boundary
-  const response = await authFetch(`${API_BASE}/skills/import/preview`, { method: 'POST', body })
+  const response = await authFetch(apiUrl('/skills/import/preview'), { method: 'POST', body })
   if (!response.ok) {
     throw await toApiError(response)
   }
@@ -816,7 +814,7 @@ export function confirmSkillImport(token: string): Promise<SkillInfo> {
 
 /** 导出标准技能包（zip）。 */
 export async function exportSkillPackage(skillId: string): Promise<Blob> {
-  const response = await authFetch(`${API_BASE}/skills/${encodeURIComponent(skillId)}/export`)
+  const response = await authFetch(apiUrl(`/skills/${encodeURIComponent(skillId)}/export`))
   if (!response.ok) {
     throw await toApiError(response)
   }
@@ -874,7 +872,7 @@ export function updatePreset(
 }
 
 export async function deletePreset(presetId: string): Promise<void> {
-  const response = await authFetch(`${API_BASE}/presets/${encodeURIComponent(presetId)}`, {
+  const response = await authFetch(apiUrl(`/presets/${encodeURIComponent(presetId)}`), {
     method: 'DELETE',
   })
   if (!response.ok) {
@@ -945,7 +943,7 @@ export function updateProvider(
 }
 
 export async function deleteProvider(providerId: string): Promise<void> {
-  const response = await authFetch(`${API_BASE}/providers/${encodeURIComponent(providerId)}`, {
+  const response = await authFetch(apiUrl(`/providers/${encodeURIComponent(providerId)}`), {
     method: 'DELETE',
   })
   if (!response.ok) {
@@ -1011,7 +1009,7 @@ export function updateCategory(
 }
 
 export async function deleteCategory(categoryId: string): Promise<void> {
-  const response = await authFetch(`${API_BASE}/categories/${encodeURIComponent(categoryId)}`, {
+  const response = await authFetch(apiUrl(`/categories/${encodeURIComponent(categoryId)}`), {
     method: 'DELETE',
   })
   if (!response.ok) {
@@ -1060,7 +1058,7 @@ export function addMemory(kind: string, content: string): Promise<MemoryRecord> 
 }
 
 export async function deleteMemory(memoryId: number): Promise<void> {
-  const response = await authFetch(`${API_BASE}/memory/memories/${memoryId}`, { method: 'DELETE' })
+  const response = await authFetch(apiUrl(`/memory/memories/${memoryId}`), { method: 'DELETE' })
   if (!response.ok) {
     throw await toApiError(response)
   }

@@ -1,14 +1,16 @@
 /**
  * 登录态与成员管理客户端。
  *
- * - 令牌存 localStorage，所有请求自动带 Authorization: Bearer。
+ * - 令牌走客户端存储适配（Web 为 localStorage / sessionStorage），所有请求自动带
+ *   Authorization: Bearer。
  * - 401 时清除令牌并通知外壳回到登录页（避免各处重复处理）。
- * - 不依赖 api.ts，避免循环引用（API_BASE 在此重复定义）。
+ * - 不依赖 api.ts，避免循环引用（API 前缀统一来自 client/config）。
  */
 
+import { apiUrl } from '../client/config'
+import { clientStorage } from '../client/storage'
 import { invalidateResources } from './resourceCache'
 
-const API_BASE = '/api'
 const TOKEN_KEY = 'kb-agent.auth.token'
 const USER_KEY = 'kb-agent.auth.user'
 const ACCOUNTS_KEY = 'kb-agent.auth.accounts'
@@ -19,9 +21,9 @@ const MAX_SAVED_ACCOUNTS = 5
 /**
  * 登录页本地保存的账号。
  *
- * `password` 只在勾了「记住密码」时存在，**明文存在本机 localStorage**——
- * 这是本地便利而不是安全机制：同机、同浏览器配置文件的任何人都读得到。
- * 不勾就只记账号名，密码永远不落盘。
+ * `password` 只在勾了「记住密码」时存在，**明文存在本机持久存储（Web 为
+ * localStorage）**——这是本地便利而不是安全机制：同机、同浏览器配置文件的
+ * 任何人都读得到。不勾就只记账号名，密码永远不落盘。
  */
 export interface SavedAccount {
   account: string
@@ -82,17 +84,13 @@ export function onUnauthorized(handler: (() => void) | null) {
 }
 
 function readStored(key: string): string {
-  try {
-    return localStorage.getItem(key) ?? sessionStorage.getItem(key) ?? ''
-  } catch {
-    return ''
-  }
+  return clientStorage.persistent.getItem(key) ?? clientStorage.session.getItem(key) ?? ''
 }
 
 /**
- * 令牌可能在 localStorage（自动登录）或 sessionStorage（仅本次会话）。
+ * 令牌可能在持久存储（自动登录）或会话存储（仅本次会话）。
  * 读取时两处都看，写入时按「自动登录」开关决定放哪——关闭自动登录
- * 等于让令牌随浏览器会话一起消失。
+ * 等于让令牌随本次会话一起消失。
  */
 export function getToken(): string {
   return readStored(TOKEN_KEY)
@@ -100,26 +98,18 @@ export function getToken(): string {
 
 /** 是否自动登录（默认开启，与改动之前的行为一致）。 */
 export function getAutoLogin(): boolean {
-  try {
-    return localStorage.getItem(AUTO_LOGIN_KEY) !== 'off'
-  } catch {
-    return true
-  }
+  return clientStorage.persistent.getItem(AUTO_LOGIN_KEY) !== 'off'
 }
 
 function writeToken(token: string, autoLogin: boolean): void {
-  try {
-    if (autoLogin) {
-      sessionStorage.removeItem(TOKEN_KEY)
-      localStorage.setItem(TOKEN_KEY, token)
-    } else {
-      localStorage.removeItem(TOKEN_KEY)
-      sessionStorage.setItem(TOKEN_KEY, token)
-    }
-    localStorage.setItem(AUTO_LOGIN_KEY, autoLogin ? 'on' : 'off')
-  } catch {
-    // localStorage / sessionStorage 不可用时退化为内存态
+  if (autoLogin) {
+    clientStorage.session.removeItem(TOKEN_KEY)
+    clientStorage.persistent.setItem(TOKEN_KEY, token)
+  } else {
+    clientStorage.persistent.removeItem(TOKEN_KEY)
+    clientStorage.session.setItem(TOKEN_KEY, token)
   }
+  clientStorage.persistent.setItem(AUTO_LOGIN_KEY, autoLogin ? 'on' : 'off')
 }
 
 /**
@@ -132,7 +122,7 @@ export function setAutoLogin(value: boolean): void {
 
 export function getCachedUser(): Member | null {
   try {
-    const raw = localStorage.getItem(USER_KEY)
+    const raw = clientStorage.persistent.getItem(USER_KEY)
     return raw ? (JSON.parse(raw) as Member) : null
   } catch {
     return null
@@ -142,16 +132,16 @@ export function getCachedUser(): Member | null {
 function persist(token: string, user: Member, autoLogin = getAutoLogin()) {
   writeToken(token, autoLogin)
   try {
-    localStorage.setItem(USER_KEY, JSON.stringify(user))
+    clientStorage.persistent.setItem(USER_KEY, JSON.stringify(user))
   } catch {
-    // localStorage 不可用（隐私模式）时退化为内存态：本次会话仍可用
+    // 用户缓存写失败不影响登录态：本次会话仍可用
   }
 }
 
 /**
  * 覆盖当前登录用户的本地缓存。
  *
- * 改昵称 / 头像后外壳（侧栏、顶栏）要立刻变，而它读的是 localStorage 缓存；
+ * 改昵称 / 头像后外壳（侧栏、顶栏）要立刻变，而它读的是本地缓存；
  * 重新拉一次 `/me` 也行，但会多一个往返，且期间界面会闪一下旧值。
  */
 export function updateCachedUser(user: Member): void {
@@ -159,13 +149,9 @@ export function updateCachedUser(user: Member): void {
 }
 
 export function clearSession() {
-  try {
-    localStorage.removeItem(TOKEN_KEY)
-    localStorage.removeItem(USER_KEY)
-    sessionStorage.removeItem(TOKEN_KEY)
-  } catch {
-    // 忽略
-  }
+  clientStorage.persistent.removeItem(TOKEN_KEY)
+  clientStorage.persistent.removeItem(USER_KEY)
+  clientStorage.session.removeItem(TOKEN_KEY)
   // 退出 / 令牌失效时清空跨页面资源缓存，避免下一个账号读到上一个账号的列表
   invalidateResources()
 }
@@ -199,7 +185,7 @@ export async function authFetch(input: RequestInfo | URL, init?: RequestInit): P
 }
 
 async function requestJson<T>(path: string, init?: RequestInit): Promise<T> {
-  const response = await authFetch(`${API_BASE}${path}`, {
+  const response = await authFetch(apiUrl(path), {
     headers: { 'Content-Type': 'application/json' },
     ...init,
   })
@@ -216,7 +202,7 @@ async function requestJson<T>(path: string, init?: RequestInit): Promise<T> {
 
 /** 未登录可读的认证能力开关（注册 / 找回密码入口是否可见）。 */
 export async function fetchAuthConfig(): Promise<AuthConfig> {
-  const response = await fetch(`${API_BASE}/auth/config`)
+  const response = await fetch(apiUrl('/auth/config'))
   if (!response.ok) {
     throw await toError(response)
   }
@@ -225,13 +211,13 @@ export async function fetchAuthConfig(): Promise<AuthConfig> {
 
 /**
  * 开放注册：成功后后端直接签发令牌，返回与登录相同的结果。
- * 与登录一样按「自动登录」开关决定令牌存 localStorage 还是 sessionStorage。
+ * 与登录一样按「自动登录」开关决定令牌存持久存储还是会话存储。
  */
 export async function register(
   payload: RegisterPayload,
   options: { autoLogin?: boolean } = {},
 ): Promise<LoginResponse> {
-  const response = await fetch(`${API_BASE}/auth/register`, {
+  const response = await fetch(apiUrl('/auth/register'), {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(payload),
@@ -249,7 +235,7 @@ export async function login(
   password: string,
   options: { autoLogin?: boolean } = {},
 ): Promise<LoginResponse> {
-  const response = await fetch(`${API_BASE}/auth/login`, {
+  const response = await fetch(apiUrl('/auth/login'), {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ account, password }),
@@ -266,7 +252,7 @@ export async function login(
 
 export function listSavedAccounts(): SavedAccount[] {
   try {
-    const raw = localStorage.getItem(ACCOUNTS_KEY)
+    const raw = clientStorage.persistent.getItem(ACCOUNTS_KEY)
     const parsed: unknown = raw ? JSON.parse(raw) : []
     if (!Array.isArray(parsed)) return []
     return parsed.filter(
@@ -282,7 +268,10 @@ export function listSavedAccounts(): SavedAccount[] {
 
 function writeSavedAccounts(list: SavedAccount[]): void {
   try {
-    localStorage.setItem(ACCOUNTS_KEY, JSON.stringify(list.slice(0, MAX_SAVED_ACCOUNTS)))
+    clientStorage.persistent.setItem(
+      ACCOUNTS_KEY,
+      JSON.stringify(list.slice(0, MAX_SAVED_ACCOUNTS)),
+    )
   } catch {
     // 忽略：存不下就只是下次要重新输账号
   }
@@ -348,7 +337,7 @@ export async function deleteAccount(
 
 export async function logout(): Promise<void> {
   try {
-    await authFetch(`${API_BASE}/auth/logout`, { method: 'POST' })
+    await authFetch(apiUrl('/auth/logout'), { method: 'POST' })
   } catch {
     // 退出失败也要清本地态
   }
@@ -369,7 +358,7 @@ export async function changePassword(oldPassword: string, newPassword: string): 
 }
 
 export async function requestPasswordReset(account: string): Promise<EmailCodeResponse> {
-  const response = await fetch(`${API_BASE}/auth/reset/request`, {
+  const response = await fetch(apiUrl('/auth/reset/request'), {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ account }),
@@ -385,7 +374,7 @@ export async function confirmPasswordReset(
   code: string,
   newPassword: string,
 ): Promise<void> {
-  const response = await fetch(`${API_BASE}/auth/reset/confirm`, {
+  const response = await fetch(apiUrl('/auth/reset/confirm'), {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ account, code, new_password: newPassword }),
@@ -404,7 +393,7 @@ export async function confirmPasswordReset(
  * 未绑定邮箱，不区分原因）；换设备 / 新浏览器也能看到，接口不返回完整地址。
  */
 export async function fetchEmailLoginHint(account: string): Promise<string | null> {
-  const response = await fetch(`${API_BASE}/auth/email-login/hint`, {
+  const response = await fetch(apiUrl('/auth/email-login/hint'), {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ account }),
@@ -424,7 +413,7 @@ export async function requestEmailLogin(
   email: string,
   account?: string,
 ): Promise<EmailCodeResponse> {
-  const response = await fetch(`${API_BASE}/auth/email-login/request`, {
+  const response = await fetch(apiUrl('/auth/email-login/request'), {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(account ? { email, account } : { email }),
@@ -441,7 +430,7 @@ export async function loginWithEmailCode(
   code: string,
   options: { autoLogin?: boolean } = {},
 ): Promise<LoginResponse> {
-  const response = await fetch(`${API_BASE}/auth/email-login/confirm`, {
+  const response = await fetch(apiUrl('/auth/email-login/confirm'), {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ email, code }),
@@ -493,13 +482,18 @@ export async function updateProfile(payload: {
 export async function uploadAvatar(file: File): Promise<Member> {
   const form = new FormData()
   form.append('file', file)
-  const response = await authFetch(`${API_BASE}/profile/avatar`, { method: 'POST', body: form })
+  const response = await authFetch(apiUrl('/profile/avatar'), { method: 'POST', body: form })
   if (!response.ok) {
     throw await toError(response)
   }
   const user = (await response.json()) as Member
   updateCachedUser(user)
   return user
+}
+
+/** 成员头像地址（接口需要登录态，调用方用 authFetch 读取 blob）。 */
+export function memberAvatarUrl(userId: string): string {
+  return apiUrl(`/profile/avatar/${encodeURIComponent(userId)}`)
 }
 
 export async function removeAvatar(): Promise<Member> {
