@@ -37,3 +37,7 @@ docs
 AGENTS.md
 README.md
 run.sh
+
+# 本地多端工具链与 Flutter 手机端不参与 Web / 后端镜像构建
+.tools
+mobile

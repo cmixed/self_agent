@@ -39,3 +39,6 @@ logs/
 
 # --- 本地工作区数据（记忆 / 临时脚本），不属于项目源码 ---
 .workbuddy/
+
+# --- 本地多端工具链（Flutter / JDK / Android SDK，体积大且不可移植）---
+.tools/
