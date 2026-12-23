@@ -1,17 +1,13 @@
-// ignore_for_file: deprecated_member_use
-
 import 'dart:async';
 
-import 'package:flutter/material.dart' as legacy;
 import 'package:flutter/services.dart';
-import 'package:flutter_markdown_plus/flutter_markdown_plus.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../core/api_client.dart';
 import '../core/models.dart';
 import '../state/task_runner.dart';
-import '../theme.dart';
 import '../utils/formatters.dart';
+import '../widgets/markdown_view.dart';
 import '../widgets/status_chip.dart';
 
 class TaskScreen extends StatefulWidget {
@@ -475,7 +471,7 @@ class _ResultCard extends StatelessWidget {
             ],
             if (result.finalAnswer.isNotEmpty) ...[
               const SizedBox(height: 10),
-              _buildMarkdown(context, result.finalAnswer),
+              AppMarkdown(data: result.finalAnswer),
             ] else ...[
               const SizedBox(height: 8),
               Text(
@@ -591,27 +587,6 @@ class _ResultCard extends StatelessWidget {
             ],
           ],
         ),
-      ),
-    );
-  }
-
-  /// flutter_markdown_plus 仍读取旧的 Flutter Material Theme；这里给它在
-  /// material_ui 应用中补一个同明暗的旧 Theme，避免暗色模式下回退到浅色样式。
-  Widget _buildMarkdown(BuildContext context, String data) {
-    final brightness = Theme.of(context).brightness;
-    final legacyTheme = legacy.ThemeData(
-      brightness: brightness,
-      colorScheme: legacy.ColorScheme.fromSeed(
-        seedColor: brandSeed,
-        brightness: brightness,
-      ),
-    );
-    return legacy.Theme(
-      data: legacyTheme,
-      child: MarkdownBody(
-        data: data,
-        selectable: true,
-        styleSheet: MarkdownStyleSheet.fromTheme(legacyTheme),
       ),
     );
   }
