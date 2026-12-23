@@ -394,6 +394,37 @@ Dock        当前页操作 + 页内搜索按钮 + 全局动作（返回 / 帮�
 在启动与 `app:refresh` 时拉取；计数口径与「点进去看到的条数」一致（待审批共享按
 `all_shares` 的可见范围、待入组只算 `can_manage` 的分组）。
 
+### 4.15 多端客户端边界
+
+当前交付形态是 **React Web（完整客户端）+ Flutter 精简手机版（Android 优先）**。
+Web 端「协议相关但平台无关」的逻辑已经从页面与 React 中拆到 `frontend/src/client/`：
+
+```text
+client/config.ts    API 前缀可配置（Web 默认 /api，其它端可指向远端）
+client/sse.ts       增量 SSE 解析器（跨 chunk / CRLF / 多行 data / 注释行，无 DOM）
+client/storage.ts   键值存储适配（localStorage / sessionStorage + 内存兜底）
+services/           浏览器接线：fetch、Blob、XHR 上传、FormData
+state/              React 状态与事件到界面的归并
+```
+
+- 这些模块不引入 React，由 `frontend/src/client/*.test.ts` 覆盖；页面不得绕过
+  `services/` 直接拼接口地址或直接读写业务存储。
+- 完整客户端协议（鉴权、任务 SSE 事件、断线重连、错误体、本地状态归属、Web 到
+  原生端的映射）见 [`docs/client-contract.md`](./client-contract.md)。新客户端
+  （Flutter / 桌面壳等）按该契约实现，不假设 localStorage、EventSource 或 DOM。
+- 为 Flutter 统一 Web / Android / Windows 做过的可行性评估见
+  [`docs/flutter-feasibility.md`](./flutter-feasibility.md)：结论是技术上可行但属于
+  重写，Web 是最大风险点；当前推荐保留 React Web，Flutter 先覆盖原生端，
+  是否统一三端以最小 PoC 的结果决定。
+- `mobile/` 已按这个方向落地精简 Android 版（Flutter 3.50）：只覆盖登录 / 注册、
+  提交任务、SSE 进度、结果与历史。它复用同一后端与协议契约，但不共享 Web 的
+  React 组件；手机端事件归并在 `mobile/lib/state/task_runner.dart`，API / SSE /
+  DTO 在 `mobile/lib/core/`。任务在服务端执行，手机端断线只重连、不取消任务。
+- 手机端暂不提供知识库管理、技能、预设、团队、模型服务等桌面功能，也不做
+  iOS / Windows；范围与运行方式见 [`mobile/README.md`](../mobile/README.md)。
+- 主题 token 目前仍只在 `frontend/src/theme/` 定义；手机端先用 Material 3 色板
+  近似品牌青绿。真正要统一两端视觉前，必须先把色板抽成跨端共享源，否则会分叉。
+
 ## 5. 存储职责
 
 | 存储 | 内容 | 不存什么 |

@@ -15,6 +15,11 @@
 > 当前主题与交互决策见 [`docs/design.md`](./docs/design.md)；
 > 变更历史见 [`docs/changelog.md`](./docs/changelog.md)；
 > 已实现结构的说明与关键决策见 [`docs/architecture.md`](./docs/architecture.md)。
+>
+> 客户端协议契约（鉴权 / 任务 SSE / 错误 / 本地状态）见
+> [`docs/client-contract.md`](./docs/client-contract.md)；
+> Flutter 统一 Web / Android / Windows 的可行性评估见
+> [`docs/flutter-feasibility.md`](./docs/flutter-feasibility.md)（当前尚未引入 Flutter）。
 
 ## 技术栈
 
@@ -26,6 +31,7 @@
 | 检索 | ChromaDB + 本地 Embedding（`BAAI/bge-small-zh-v1.5`，CPU） |
 | 持久化 | SQLite（应用数据 + 长期记忆） |
 | 前端 | React 19 · TypeScript · Vite+（Vite / Oxlint / Oxfmt / Vitest） · Ant Design |
+| 手机端 | Flutter 3.50 · Dart 3.14（Android 优先，精简伴侣 App，见 [`mobile/`](./mobile/README.md)） |
 
 ## 设计说明
 
@@ -72,10 +78,15 @@
 │   ├── src/pages/         # 页面：工作台 / 知识库 / 技能 / 预设任务 /
 │   │                      #   任务历史 / 长期记忆 / 模型服务 / 设置
 │   └── src/types/         # 类型定义
+├── mobile/                # Flutter 精简手机版（登录 / 任务 / 进度 / 结果 / 历史）
+│   ├── lib/               # core（API / SSE / DTO）、screens、state、widgets
+│   ├── test/              # SSE 解析 / 地址规范化 / 任务状态归并
+│   └── README.md          # 手机端范围与运行方式
 ├── docker/                # 容器镜像与 nginx 配置（本地开发不使用）
 ├── compose.yaml           # 本地构建并运行：nginx 前端 + FastAPI 后端
 ├── compose.release.yaml   # 目标机器只拉 GHCR 镜像，不本地构建
-├── docs/                  # 架构 / 规范 / 设计 / 变更记录 / 评估 / 容器说明
+├── docs/                  # 架构 / 规范 / 设计 / 变更记录 / 评估 / 容器说明 /
+│                          #   客户端协议 / Flutter 可行性评估
 └── data/                  # 运行时数据（Chroma / SQLite / 文档 / 技能目录）
 ```
 
@@ -333,6 +344,28 @@ vp -C frontend check   # check / lint / fmt 是 workspace 级命令，需指定�
 > 需要传参数（如 `--port`、`--strictPort`）就 `cd frontend` 后再运行 —— `./run.sh`
 > 正是这么做的。
 
+## 手机端（Flutter，精简版）
+
+`mobile/` 是与 Web 并行的 Flutter Android 伴侣 App，只覆盖核心闭环：
+
+```text
+登录 / 注册 → 提交任务 → SSE 进度 → 结果（Markdown + 来源 + 校验）→ 历史
+```
+
+知识库管理、技能、预设、团队管理、模型服务等完整功能仍在 Web 端。手机端复用同一
+后端与 [`docs/client-contract.md`](./docs/client-contract.md)，任务在服务端执行，
+切后台 / 断网不会取消任务。
+
+```bash
+cd mobile
+flutter pub get
+flutter analyze
+flutter test
+flutter build apk --debug
+```
+
+服务器地址在登录页配置（真机填电脑局域网 IP，见 [`mobile/README.md`](./mobile/README.md)）。
+
 ## 容器运行（Podman / Docker）
 
 本地开发继续用上面的 `./run.sh`（Vite dev server + uvicorn）。容器运行是另一条路径：
@@ -396,11 +429,16 @@ npm run check        # vp check：格式 / lint / 类型
 npm run check:fix    # 需要自动修复格式时
 npm test             # Vitest：纯逻辑 / 状态 / 主题 token（Mock API，不依赖后端）
 npm run build        # tsc --noEmit + vp build
+
+# 手机端（Flutter）：静态检查 + 纯逻辑测试
+cd mobile
+flutter analyze
+flutter test
 ```
 
-`ruff check` / `pyright` / `pytest` 与前端 `check` / `test` / `build` 由 CI 的
-**Quality** workflow 在每个 PR 与 master push 上执行
-（`.github/workflows/quality.yml`），后端与前端各一个 job。
+`ruff check` / `pyright` / `pytest`、前端 `check` / `test` / `build` 与手机端
+`flutter analyze` / `flutter test` 由 CI 的 **Quality** workflow 在每个 PR 与
+master push 上执行（`.github/workflows/quality.yml`），后端、前端、手机端各一个 job。
 `pyright` 覆盖 `app/` 与 `tests/`（两边都是 0 error）：测试夹具统一用真实的
 TypedDict（`AgentState` / `CatalogEntry` / `RetrievedDocument`…），让类型检查
 成为测试与生产接口之间漂移的护栏。清理过程见

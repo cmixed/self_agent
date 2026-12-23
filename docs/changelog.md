@@ -1015,3 +1015,110 @@ hotkeys 单人模式 1 例）、`npm run build` 全部通过；无头浏览器�
 **验证**：新增回归测试 `test_rerun_accepts_task_run_over_whole_knowledge_base`（复现
 冻结成 selected 的历史结果，重跑返回 200 并完成）；`tests/test_task_resume.py`、
 `tests/test_verbatim.py` 共 32 passed。
+
+## 2026-12-23
+
+### 前端多端准备重构
+
+**变更**：
+
+- 新增 `frontend/src/client/`，把与平台无关的协议逻辑从 React / 浏览器代码中拆出：
+  - `config.ts`：API 前缀可配置（Web 默认 `/api`），提供 `configureApiBase` /
+    `apiUrl`，Auth 与 API service 不再各自重复 `const API_BASE`；
+  - `sse.ts`：增量 SSE 解析器 `SseParser`，支持跨 chunk、CRLF / CR、多行 `data:`、
+    注释行与 `event:` 字段；`services/api.ts` 的流式读取改用它；
+  - `storage.ts`：`KeyValueStorage` / `ClientStorage` 接口与 Web 实现
+    （localStorage / sessionStorage + 内存兜底），`services/auth.ts` 的令牌、
+    用户缓存、已保存账号改走适配层。
+- 新增 `src/client/config.test.ts`、`sse.test.ts`、`storage.test.ts`（共 11 个用例）。
+- 未改 UI、API 协议、AgentState、LangGraph 拓扑或 SQLite 结构。
+
+**原因**：后端是纯 HTTP / SSE，未来可能接入 Flutter 或其它客户端；先把 API 地址、
+SSE 线格式与本地存储语义集中到无 React 依赖的模块，避免协议知识散落在页面和
+浏览器 API 里。这也是 Flutter 评估中「能复用契约、不能复用 UI 代码」的落地边界。
+
+**验证**：`cd frontend && npm run check`、`npm test`（214 passed，较基线 +11）、
+`npm run build` 通过。
+
+### Flutter 统一 Web / Android / Windows 可行性评估
+
+**变更**：
+
+- 新增 [`docs/client-contract.md`](./client-contract.md)：鉴权、任务 SSE 事件与状态机、
+  断线重连、错误体、导入导出、本地状态归属、Web 到原生端的平台映射与契约变更规则。
+- 新增 [`docs/flutter-feasibility.md`](./flutter-feasibility.md)：平台能力矩阵、
+  Flutter Web 的具体限制、2–4 天 PoC 清单、方案对比与粗略工作量。
+- 同步更新 `AGENTS.md`（§0 单一来源、§17 多端边界、§22 前端测试）、
+  `docs/standards.md`（单一来源 / 前端标准 / 同步矩阵 / 检查清单）、
+  `docs/architecture.md` §4.15、`README.md` 文档入口与目录说明。
+
+**结论摘要**：技术上可行、后端与任务编排无需重写，但现有约 2.8 万行 TS / TSX
+无法复用，属于重写而非重构；Android / Windows 风险较低，Flutter Web 是短板
+（HTML renderer 已移除、CanvasKit / Skwasm 首屏与 WebGL 要求、SSE 需 fetch 流式
+适配器、`flutter_markdown` 已停止维护）。建议保留 React Web、Flutter 先覆盖
+Android / Windows；若必须一套代码覆盖三端，先按评估文档 §4 做 PoC 再决定。
+
+**验证**：文档改动不影响运行代码；与前端重构共用同一轮 `npm run check` /
+`npm test` / `npm run build`。当前环境未安装 Flutter SDK，未做 PoC，评估中的平台
+结论需在动手前复验。
+
+### AI 主导重写的工作量与费用评估
+
+**变更**：在 [`docs/flutter-feasibility.md`](./flutter-feasibility.md) §6.1 补充
+「如果由 AI 主导重写」的估算：PoC 约 1–3 人天人工、核心端约 2–3 人周人工、
+全功能三端对齐约 4–8 人周人工（1 人 + AI 的墙钟约 4–8 周）；同时给出
+DeepSeek Flash / V4 Pro、Claude API / 订阅四类纯 token 费用估算，并引用
+2026-12 公开价目与一个百万行迁移案例作为参照。
+
+**原因**：人工估算（18–30 人周）回答不了「让 AI 直接重写要多少」。
+把 AI 主导时的人工投入、墙钟时间、token 费用与主要验收瓶颈分开写清楚，
+避免把 AI 当成零人工成本的一次性交付。
+
+**结论**：token 费用通常只是人力成本的零头（DeepSeek Flash 约几十到几百元，
+选 Claude 等约几百到几千元）；真正占大头的是真机 / 跨平台验收与迭代。
+**验证**：仅文档调整，未改代码，未重跑前端门禁；费用为公开牌价估算，
+以动手时官方价目为准。
+
+### 手机端精简版落地（Flutter / Android）
+
+**变更**：
+
+- 新增独立 Flutter 工程 `mobile/`（Flutter 3.50.4 / Dart 3.14.4，Android 优先），
+  按评估文档方案 A 只做精简伴侣 App，不重写 Web。
+- 已实现：登录 / 注册（注册开关与密码最小长度读 `/api/auth/config`）、
+  任务提交（深度、输出方式、是否检索）、`POST /api/tasks/stream` SSE 进度、
+  `writer_token` 章节草稿、阶段状态、终止 / 继续 / 重新生成、结果 Markdown /
+  来源 / 校验 / 失败章节 / 用量、任务历史与详情、退出登录。
+- 架构：`lib/core/`（ApiClient、SseParser、DTO、地址规范化）、
+  `lib/state/`（SessionController、TaskRunState + TaskRunner、HistoryController）、
+  `lib/screens/`（登录、首页 / 历史 / 我的、任务页）；令牌走
+  `flutter_secure_storage`，普通偏好走 `shared_preferences`，不保存密码。
+- 任务执行归属后端：切后台 / 断网只断本地订阅；回到前台且未结束时重新订阅
+  `GET /api/tasks/{id}/stream`，终止必须显式调用 cancel。
+- 新增 11 个 Dart 测试：SSE 增量解析、服务器地址规范化、任务事件归并 / 终态 /
+  失败 / 续跑 / 历史详情。
+- 手机端已接入 Quality workflow（`mobile/**` 触发，`flutter analyze` +
+  `flutter test`）；APK 构建仍在本地执行。
+- 本机工具链（Flutter / JDK 21 / Android SDK）装在仓库根 `.tools/` 并加入
+  `.gitignore`；Gradle wrapper 改用腾讯云镜像（GitHub 在部分网络不可达）。
+- `.dockerignore` 排除 `.tools/` 与 `mobile/`，避免本地工具链进入 Web / 后端镜像构建上下文。
+- 同步文档：`mobile/README.md`、`AGENTS.md`、`docs/standards.md`、
+  `docs/architecture.md` §4.15、`docs/client-contract.md`、
+  `docs/flutter-feasibility.md`、`docs/design.md` §17、根 `README.md`、
+  `.github/workflows/quality.yml`。
+
+**原因**：Web 端已足够完整，先用 Flutter 做 Android 精简版验证任务闭环与移动端
+体验；后端与 `docs/client-contract.md` 原样复用，避免为了手机端改协议或重写 Web。
+
+**验证**：
+
+```text
+cd mobile
+flutter analyze          0 issues
+flutter test             11 passed
+flutter build apk --debug   成功（app-debug.apk 约 190MB）
+flutter build apk --release 成功（app-release.apk 约 54MB，模板使用 debug 签名）
+```
+
+当前环境是无 Android 设备的 WSL，`adb devices` 为空；SSE 真机刷新、切后台重连、
+APK 安装与视觉验收仍待在有设备的环境完成。后端未改，未运行后端门禁。

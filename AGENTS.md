@@ -18,6 +18,9 @@ docs/changelog.md    只追加的变更记录（历史，不作为规范依据�
 冲突时优先级：`AGENTS.md` > `docs/standards.md` > `docs/design.md` >
 `docs/changelog.md`。README 只保留当前规则速查与文档入口，不重复长篇规范。
 
+多端客户端的协议契约见 `docs/client-contract.md`，Flutter 统一
+Web / Android / Windows 的可行性评估见 `docs/flutter-feasibility.md`。
+
 ### 单一来源
 
 | 信息 | 唯一来源 |
@@ -29,6 +32,9 @@ docs/changelog.md    只追加的变更记录（历史，不作为规范依据�
 | 材质角色 `--ws-*` | `frontend/src/theme/cssVars.ts` |
 | 布局尺度 | `theme/config.ts` 的 `LAYOUT` + `index.css` 的 `--ws-*` |
 | 技能内容 | `data/skills/<id>/SKILL.md`，只经 `app/skills/store.py` 读写 |
+| 客户端协议（鉴权 / SSE / 错误 / 本地状态） | `docs/client-contract.md` |
+| 客户端运行配置 / SSE 解析 / 存储适配 | `frontend/src/client/` |
+| 手机端任务事件状态归并 | `mobile/lib/state/task_runner.dart` |
 
 组件只消费 AntD 语义变量（`--ant-*`）与材质角色（`--ws-*`），**不得在页面里写死
 颜色、间距、圆角**；新增颜色必须同时提供 `dark` / `light` 两套。
@@ -47,10 +53,11 @@ Conventional Commits：`<type>(<scope>): <description>`。
 ```bash
 cd backend  && uv run ruff format --check . && uv run ruff check . && uv run pyright && uv run pytest -q
 cd frontend && npm run check && npm test && npm run build
+cd mobile   && flutter analyze && flutter test
 ```
 
 - 前端 `npm run check` 覆盖格式 / lint / 类型；CI 的 Quality workflow 同时跑
-  后端与前端两个 job。
+  后端、前端与手机端三个 job。
 - 改视觉必须同步 `docs/design.md` 与 `docs/changelog.md`；改 API / 数据表 /
   Agent 拓扑按 `docs/standards.md` §8 的同步矩阵更新文档。
 - 文档同步矩阵、检查清单与「Ask First」项见 `docs/standards.md` §8–§9。
@@ -125,6 +132,11 @@ DeepSeek API 与 OpenAI API 格式兼容，因此项目可以通过统一的 LLM
 - TypeScript
 - Vite
 - Ant Design
+
+### Mobile（精简手机版）
+
+- Flutter 3.50 · Dart 3.14 · Material 3
+- Android 优先；目录 `mobile/`，只做任务闭环，完整功能留在 Web
 
 ### 可选/后续
 
@@ -1256,6 +1268,30 @@ MAX_RETRIES=2
   抽成函数并单测（`utils/runningTasks.ts`、`utils/presets.ts`、
   `utils/taskOptions.ts`、`utils/pillSettings.ts`），不要为测试引入浏览器 E2E。
 
+多端客户端边界（当前交付是 React Web + Flutter 精简手机版；其它端按同一契约实现）：
+
+- 与平台无关的协议逻辑放 `frontend/src/client/`（API 前缀、SSE 解析、存储适配），
+  `services/` 负责浏览器接线（fetch / Blob / XHR / FormData），`state/` 只放
+  React 状态；页面不得自己拼 API 地址或直接读写业务存储。
+- 客户端必须按 `docs/client-contract.md` 实现任务事件、断线重连、错误体与本地
+  状态归属，不得假设 localStorage / EventSource / DOM 在所有端都可用。
+- Flutter 精简手机版已落地；继续扩展 iOS / Windows / Web 前，先按
+  `docs/flutter-feasibility.md` §4 复验。主题 token 跨端化、OpenAPI 生成 DTO
+  与新增 CI job 在扩展时一并排期。
+
+### 手机端（Flutter，`mobile/`）
+
+- 定位是**精简伴侣 App**，只做：登录 / 注册、提交任务、SSE 进度、结果、历史、
+  退出登录；知识库管理、技能、预设、团队、模型服务留在 Web，不要为了对齐 Web
+  把桌面交互塞进手机。
+- 平台先 Android；API 前缀在登录页可配（默认 `http://10.0.2.2:8000/api`，
+  真机填电脑局域网 IP），令牌只进安全存储，不保存密码。
+- 任务协议按 `docs/client-contract.md`：`TaskRunState` 负责事件归并，只展示结构化
+  阶段与正文增量，不展示隐藏推理；SSE 断开不等于取消，重连用
+  `GET /api/tasks/{id}/stream` 或读取详情。
+- 手机端改动必须通过 `cd mobile && flutter analyze && flutter test`；新增 Android
+  页面时复用 `TaskRunState` / `ApiClient`，不要另写一套任务状态机。
+
 ---
 
 ## 18. FastAPI
@@ -1353,6 +1389,9 @@ POST   /api/team/assistant/proposals/{id}/reject    整体驳回
 
 GET    /api/team/pending-summary            团队待办汇总（侧栏徽标，按可见范围计）
 ```
+
+客户端接入的完整协议（鉴权、任务 SSE 事件、断线重连、错误体与本地状态边界）
+见 `docs/client-contract.md`；对外 `/api/v1` 接口见 `docs/api.md`。
 
 推荐：
 
@@ -1584,13 +1623,16 @@ CI 的 Quality workflow 会在每个 PR 上执行：
 不启动浏览器、不访问真实后端：
 
 - `frontend/src/utils/*.test.ts`：格式化、检索范围描述等纯函数；
+- `frontend/src/client/*.test.ts`：API 前缀配置、SSE 增量解析、存储兜底；
 - `frontend/src/state/*.test.tsx`：导航与任务运行状态（`services/api` 全部 Mock，
   用事件序列驱动状态机）；
 - `frontend/src/theme/*.test.ts`：主题 token 完整性与 CSS 兜底一致性。
+- `mobile/test/*.dart`：SSE 解析、服务器地址规范化、任务事件状态归并；
+  命令为 `cd mobile && flutter analyze && flutter test`。
 
 新增交互组件时优先抽出纯函数/归并函数再测试，不要为了测试引入浏览器 E2E。
 前端质量门禁为 `npm run check` → `npm test` → `npm run build`，CI 的 Quality
-workflow 与后端 job 并列执行；细节在 `docs/standards.md` §2。
+workflow 与后端、手机端 job 并列执行；细节在 `docs/standards.md` §2。
 
 ---
 

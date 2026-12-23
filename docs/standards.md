@@ -28,6 +28,7 @@ AGENTS.md  >  docs/standards.md  >  docs/design.md  >  docs/changelog.md
 | 检索 | ChromaDB + 本地 Embedding | `backend/app/rag/` |
 | 持久化 | SQLite（应用数据 + checkpoint） | `backend/app/memory/` |
 | 前端 | React 19 · TypeScript · Vite+ · Ant Design | `frontend/` |
+| 手机端 | Flutter 3.50 · Dart 3.14（Android 优先，精简伴侣） | `mobile/` |
 
 固定命令（提交前必须能原样跑通）：
 
@@ -44,6 +45,11 @@ cd frontend
 npm run check        # 格式 + lint + 类型（vp check）
 npm test             # Vitest：纯逻辑与状态模块
 npm run build        # tsc --noEmit + vp build
+
+# 手机端（Flutter）
+cd mobile
+flutter analyze
+flutter test
 ```
 
 需要自动修复格式时用 `npm run check:fix`；**不要**用删除测试的方式绕过失败。
@@ -63,6 +69,9 @@ npm run build        # tsc --noEmit + vp build
 | 导航与搜索分层 | `AGENTS.md` §17 + `docs/architecture.md` §4.13 | 页面按层实现 |
 | 技能内容 | `data/skills/<id>/SKILL.md` | `app/skills/store.py` |
 | 提交信息 | 本文件 §7 | 人工与 CI 共同遵守 |
+| 客户端协议（鉴权 / SSE / 错误 / 本地状态） | `docs/client-contract.md` | Web 与其它客户端共同遵守 |
+| 客户端运行配置 / SSE 解析 / 存储适配 | `frontend/src/client/` | `services/` 接线，页面只经 `services/` |
+| 手机端事件状态归并 | `mobile/lib/state/task_runner.dart` | 页面只消费 `TaskRunState` |
 
 **禁止**：在页面里写死颜色 / 间距 / 圆角；在 Agent 节点里直接建外部 Client；
 在前端直接拼技能文件路径；把同一份数据同时塞进偏好表与记忆表。
@@ -75,6 +84,8 @@ npm run build        # tsc --noEmit + vp build
   `agents/` 的可测试函数里。
 - 所有外部 I/O 使用 async；同步 CPU / IO（解析、切分、Chroma 查询）放进线程或
   `ChromaStore` 的异步接口，**不得阻塞事件循环**。
+- 质量门禁由 CI Quality workflow 的后端、前端、手机端三个 job 共同执行；
+  手机端只跑 `flutter analyze` / `flutter test`，APK 构建在需要时本地执行。
 - 错误必须分类并映射为可理解的 API 错误；禁止把 traceback 返回给前端。
 - 重试有上限（默认 2），耗尽后安全结束；不允许无限循环。
 - 日志包含 `task_id` / `node` / `event` / `duration` / `status` / `error_type`，
@@ -85,6 +96,11 @@ npm run build        # tsc --noEmit + vp build
 
 - 组件只消费 AntD 语义变量（`--ant-*`）与材质角色（`--ws-*`），不写裸色值。
 - 新交互优先抽出纯函数 / 归并函数再测试；不为测试引入浏览器 E2E。
+- 与平台无关的协议逻辑（API 前缀、SSE 解析、键值存储适配）放 `src/client/`，
+  不引入 React / DOM；`services/` 做浏览器接线，页面不直接拼接口地址。
+- 新客户端按 `docs/client-contract.md` 实现，不假设 localStorage / EventSource /
+  DOM 在所有端可用；Flutter 精简版已落地 `mobile/`，继续扩展端（iOS / Windows /
+  Web）前先按 `docs/flutter-feasibility.md` §4 复验。
 - 页面按需加载（`React.lazy`），共享依赖留在应用壳。
 - 颜色同时要满足深浅两套主题；新增 token 必须同时补 `dark` / `light`。
 - 可点控件必须有可见的 hover 与 `:focus-visible`；图标按钮补 `aria-label`。
@@ -98,6 +114,15 @@ npm run build        # tsc --noEmit + vp build
 - 集成：FastAPI → LangGraph → Mock LLM → RAG → 最终结果。
 - 真实 API 只作为 `smoke` 标记的冒烟测试，默认跳过。
 - 前端：`src/utils/*.test.ts` 与 `src/state/*.test.tsx`，Mock `services/api`。
+
+### 手机端（Flutter）
+
+- 手机端是**精简伴侣 App**，只覆盖登录 / 任务 / 进度 / 结果 / 历史；知识库管理、
+  技能、预设、团队与模型服务留在 Web，不把桌面交互塞进手机。
+- 协议与事件语义以 `docs/client-contract.md` 为准；SSE 解析与任务事件归并放
+  `mobile/lib/core/`、`mobile/lib/state/`，不混进页面，不展示隐藏推理。
+- Android 本地演示才允许明文 HTTP；正式部署必须 HTTPS，令牌只进安全存储。
+- 质量门禁：`cd mobile && flutter analyze && flutter test`。
 
 ## 5. 视觉标准
 
@@ -197,6 +222,10 @@ docs: 补齐工程规范、设计说明与变更记录
 | 修改检索 / 预算 / 校验策略 | `AGENTS.md` §11–§16、`docs/architecture.md` |
 | 修改主题 token 或视觉规则 | `docs/design.md`、`docs/changelog.md` |
 | 新增页面或导航动作 | `AGENTS.md` §17、`docs/architecture.md` §4.13 |
+| 修改客户端协议 / SSE / 存储边界 | `AGENTS.md` §17、`docs/client-contract.md`、`docs/architecture.md` §4.15、`docs/changelog.md` |
+| 修改 API 协议 | `AGENTS.md` §18、`docs/api.md`（对外部分）、`docs/client-contract.md` |
+| 引入 / 评估新的 UI 客户端 | `docs/flutter-feasibility.md`、`AGENTS.md` §17、`docs/architecture.md` §4.15 |
+| 修改手机端 / 新增 Android 页面 | `AGENTS.md` §17、`docs/client-contract.md`、`mobile/README.md`、`docs/changelog.md` |
 | 修改测试 / CI 门禁 | `docs/standards.md` §2、`AGENTS.md` §22 |
 | 任何用户可见的改动 | `docs/changelog.md` |
 
@@ -226,4 +255,6 @@ README 只保留「当前规则速查表」与文档入口，不重复长篇规�
 - [ ] 深浅两套主题都检查过；玻璃有 reduced-transparency 回退。
 - [ ] 新交互有 hover / focus-visible；图标按钮有 `aria-label`。
 - [ ] 文档已按 §8 同步；`changelog.md` 已追加本轮记录。
+- [ ] 若改客户端协议：`docs/client-contract.md` 与前端 `client/` 测试已同步。
+- [ ] 若改手机端：`cd mobile && flutter analyze && flutter test` 通过。
 - [ ] 没有提交 `.env`、密钥、`data/`、`node_modules/`、`dist/`。
