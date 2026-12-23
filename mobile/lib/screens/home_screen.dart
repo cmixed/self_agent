@@ -4,15 +4,21 @@ import 'package:material_ui/material_ui.dart';
 
 import '../core/models.dart';
 import '../state/history_controller.dart';
+import '../state/knowledge_controller.dart';
 import '../state/session_controller.dart';
+import '../state/skills_controller.dart';
+import '../state/theme_controller.dart';
 import '../utils/formatters.dart';
 import '../widgets/status_chip.dart';
+import 'knowledge_page.dart';
+import 'skills_page.dart';
 import 'task_screen.dart';
 
 class HomeScreen extends StatefulWidget {
-  const HomeScreen({super.key, required this.session});
+  const HomeScreen({super.key, required this.session, required this.theme});
 
   final SessionController session;
+  final ThemeController theme;
 
   @override
   State<HomeScreen> createState() => _HomeScreenState();
@@ -20,6 +26,8 @@ class HomeScreen extends StatefulWidget {
 
 class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   late final HistoryController _history;
+  late final KnowledgeController _knowledge;
+  late final SkillsController _skills;
   int _tab = 0;
 
   @override
@@ -27,6 +35,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     _history = HistoryController(widget.session.api);
+    _knowledge = KnowledgeController(widget.session.api);
+    _skills = SkillsController(widget.session.api);
     unawaited(_history.refresh());
   }
 
@@ -34,13 +44,20 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _history.dispose();
+    _knowledge.dispose();
+    _skills.dispose();
     super.dispose();
   }
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed && _tab == 1) {
+    if (state != AppLifecycleState.resumed) return;
+    if (_tab == 1) {
       unawaited(_history.refresh());
+    } else if (_tab == 2) {
+      unawaited(_knowledge.refresh());
+    } else if (_tab == 3) {
+      unawaited(_skills.refresh());
     }
   }
 
@@ -71,6 +88,10 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       case 1:
         return '任务历史';
       case 2:
+        return '知识库';
+      case 3:
+        return '技能';
+      case 4:
         return '我的';
       default:
         return '团队知识库助手';
@@ -84,12 +105,22 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         title: Text(_title),
         actions: [
           if (_tab == 1)
-            IconButton(
+            _refreshAction(
               tooltip: '刷新历史',
-              onPressed: _history.loading
-                  ? null
-                  : () => unawaited(_history.refresh()),
-              icon: const Icon(Icons.refresh),
+              loading: _history.loading,
+              onPressed: () => unawaited(_history.refresh()),
+            ),
+          if (_tab == 2)
+            _refreshAction(
+              tooltip: '刷新知识库',
+              loading: _knowledge.loading,
+              onPressed: () => unawaited(_knowledge.refresh()),
+            ),
+          if (_tab == 3)
+            _refreshAction(
+              tooltip: '刷新技能',
+              loading: _skills.loading,
+              onPressed: () => unawaited(_skills.refresh()),
             ),
         ],
       ),
@@ -98,14 +129,22 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         children: [
           _WorkspaceTab(session: widget.session, onOpenTask: _openNewTask),
           _HistoryTab(controller: _history, onOpenTask: _openExistingTask),
-          _MeTab(session: widget.session),
+          KnowledgePage(controller: _knowledge, api: widget.session.api),
+          SkillsPage(controller: _skills, api: widget.session.api),
+          _MeTab(session: widget.session, theme: widget.theme),
         ],
       ),
       bottomNavigationBar: NavigationBar(
         selectedIndex: _tab,
         onDestinationSelected: (index) {
           setState(() => _tab = index);
-          if (index == 1) unawaited(_history.refresh());
+          if (index == 1) {
+            unawaited(_history.refresh());
+          } else if (index == 2) {
+            unawaited(_knowledge.refresh());
+          } else if (index == 3) {
+            unawaited(_skills.refresh());
+          }
         },
         destinations: const [
           NavigationDestination(
@@ -119,12 +158,34 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
             label: '历史',
           ),
           NavigationDestination(
+            icon: Icon(Icons.folder_outlined),
+            selectedIcon: Icon(Icons.folder),
+            label: '知识库',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.extension_outlined),
+            selectedIcon: Icon(Icons.extension),
+            label: '技能',
+          ),
+          NavigationDestination(
             icon: Icon(Icons.person_outline),
             selectedIcon: Icon(Icons.person),
             label: '我的',
           ),
         ],
       ),
+    );
+  }
+
+  Widget _refreshAction({
+    required String tooltip,
+    required bool loading,
+    required VoidCallback onPressed,
+  }) {
+    return IconButton(
+      tooltip: tooltip,
+      onPressed: loading ? null : onPressed,
+      icon: const Icon(Icons.refresh),
     );
   }
 }
@@ -276,8 +337,8 @@ class _WorkspaceTabState extends State<_WorkspaceTab> {
                 const SizedBox(width: 10),
                 Expanded(
                   child: Text(
-                    '精简手机版先覆盖核心闭环：提交任务、查看进度、阅读结果与历史。'
-                    '技能、知识库管理、团队与模型服务请在 Web 端操作。',
+                    '精简手机版覆盖核心任务闭环，技能与知识库支持只读浏览；'
+                    '上传、编辑、团队与模型服务请在 Web 端操作。',
                     style: Theme.of(context).textTheme.bodySmall
                         ?.copyWith(color: scheme.onSurfaceVariant, height: 1.6),
                   ),
@@ -490,9 +551,10 @@ class _TaskTile extends StatelessWidget {
 }
 
 class _MeTab extends StatefulWidget {
-  const _MeTab({required this.session});
+  const _MeTab({required this.session, required this.theme});
 
   final SessionController session;
+  final ThemeController theme;
 
   @override
   State<_MeTab> createState() => _MeTabState();
@@ -500,6 +562,14 @@ class _MeTab extends StatefulWidget {
 
 class _MeTabState extends State<_MeTab> {
   bool _loggingOut = false;
+
+  String _themeModeLabel(ThemeMode mode) {
+    return switch (mode) {
+      ThemeMode.light => '浅色',
+      ThemeMode.dark => '深色',
+      ThemeMode.system => '跟随系统',
+    };
+  }
 
   Future<void> _logout() async {
     final confirmed = await showDialog<bool>(
@@ -606,6 +676,54 @@ class _MeTabState extends State<_MeTab> {
         const SizedBox(height: 12),
         Card(
           elevation: 0,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Icon(
+                      Icons.brightness_6_outlined,
+                      size: 20,
+                      color: scheme.onSurfaceVariant,
+                    ),
+                    const SizedBox(width: 10),
+                    Text(
+                      '外观',
+                      style: Theme.of(context).textTheme.titleSmall
+                          ?.copyWith(fontWeight: FontWeight.w700),
+                    ),
+                    const Spacer(),
+                    Text(
+                      _themeModeLabel(widget.theme.mode),
+                      style: Theme.of(context).textTheme.bodySmall
+                          ?.copyWith(color: scheme.onSurfaceVariant),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                SegmentedButton<ThemeMode>(
+                  segments: const [
+                    ButtonSegment(value: ThemeMode.system, label: Text('跟随系统')),
+                    ButtonSegment(value: ThemeMode.light, label: Text('浅色')),
+                    ButtonSegment(value: ThemeMode.dark, label: Text('深色')),
+                  ],
+                  selected: {widget.theme.mode},
+                  showSelectedIcon: false,
+                  onSelectionChanged: (values) {
+                    if (values.isNotEmpty) {
+                      unawaited(widget.theme.setMode(values.first));
+                    }
+                  },
+                ),
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(height: 12),
+        Card(
+          elevation: 0,
           child: Column(
             children: [
               ListTile(
@@ -625,8 +743,9 @@ class _MeTabState extends State<_MeTab> {
         ),
         const SizedBox(height: 12),
         Text(
-          '当前版本只覆盖核心任务闭环；切换服务器请退出后在登录页修改地址。'
-          '只读任务与结果不会占用手机存储，数据以服务端为准。',
+          '当前版本覆盖核心任务闭环，并提供技能与知识库只读浏览；'
+          '管理操作请在 Web 端完成。切换服务器请退出后在登录页修改地址。'
+          '任务与结果不会占用手机存储，数据以服务端为准。',
           style: Theme.of(context).textTheme.bodySmall
               ?.copyWith(color: scheme.onSurfaceVariant, height: 1.6),
         ),

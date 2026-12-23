@@ -451,3 +451,200 @@ class TaskRequest {
   final String outputMode;
   final String retrievalMode;
 }
+
+class DocumentCaps {
+  const DocumentCaps({
+    required this.search,
+    required this.list,
+    required this.read,
+    required this.write,
+  });
+
+  final bool search;
+  final bool list;
+  final bool read;
+  final bool write;
+
+  factory DocumentCaps.fromJson(Map<String, dynamic> json) {
+    return DocumentCaps(
+      search: _bool(json['search']),
+      list: _bool(json['list']),
+      read: _bool(json['read']),
+      write: _bool(json['write']),
+    );
+  }
+}
+
+class KnowledgeBase {
+  const KnowledgeBase({
+    required this.kbId,
+    required this.name,
+    required this.description,
+    required this.kind,
+    required this.ownerId,
+    required this.ownerName,
+    required this.documentCount,
+    required this.shareCount,
+    required this.pendingCount,
+    required this.myCaps,
+    required this.myCapsLabel,
+    required this.canManage,
+  });
+
+  final String kbId;
+  final String name;
+  final String description;
+  final String kind;
+  final String ownerId;
+  final String ownerName;
+  final int documentCount;
+  final int shareCount;
+  final int pendingCount;
+  final DocumentCaps myCaps;
+  final String myCapsLabel;
+  final bool canManage;
+
+  String get kindLabel => kind == 'personal' ? '个人知识库' : '团队知识库';
+
+  factory KnowledgeBase.fromJson(Map<String, dynamic> json) {
+    return KnowledgeBase(
+      kbId: _str(json['kb_id']),
+      name: _str(json['name']),
+      description: _str(json['description']),
+      kind: _str(json['kind'], 'team'),
+      ownerId: _str(json['owner_id']),
+      ownerName: _str(json['owner_name']),
+      documentCount: _int(json['document_count']),
+      shareCount: _int(json['share_count']),
+      pendingCount: _int(json['pending_count']),
+      myCaps: DocumentCaps.fromJson(_asMap(json['my_caps']) ?? const {}),
+      myCapsLabel: _str(json['my_caps_label']),
+      canManage: _bool(json['can_manage']),
+    );
+  }
+}
+
+class DocumentInfo {
+  const DocumentInfo({
+    required this.documentId,
+    required this.filename,
+    required this.title,
+    required this.chunks,
+    required this.categoryIds,
+    required this.kbId,
+    required this.canManage,
+    required this.caps,
+  });
+
+  final String documentId;
+  final String filename;
+  final String title;
+  final int chunks;
+  final List<String> categoryIds;
+  final String kbId;
+  final bool? canManage;
+  final DocumentCaps caps;
+
+  String get capsLabel {
+    if (caps.write) return '可写';
+    if (caps.read) return '只读';
+    return '不可见';
+  }
+
+  factory DocumentInfo.fromJson(Map<String, dynamic> json) {
+    return DocumentInfo(
+      documentId: _str(json['document_id']),
+      filename: _str(json['filename']),
+      title: _str(json['title']),
+      chunks: _int(json['chunks']),
+      categoryIds: _strList(json['category_ids']),
+      kbId: _str(json['kb_id']),
+      canManage: _optBool(json['can_manage']),
+      caps: DocumentCaps.fromJson(_asMap(json['caps']) ?? const {}),
+    );
+  }
+}
+
+class CategoryInfo {
+  const CategoryInfo({
+    required this.categoryId,
+    required this.name,
+    required this.description,
+    required this.documentCount,
+  });
+
+  final String categoryId;
+  final String name;
+  final String description;
+  final int documentCount;
+
+  factory CategoryInfo.fromJson(Map<String, dynamic> json) {
+    return CategoryInfo(
+      categoryId: _str(json['category_id']),
+      name: _str(json['name']),
+      description: _str(json['description']),
+      documentCount: _int(json['document_count']),
+    );
+  }
+}
+
+class SkillInfo {
+  const SkillInfo({
+    required this.skillId,
+    required this.name,
+    required this.description,
+    required this.content,
+    required this.enabled,
+    required this.builtin,
+    required this.sourceFilename,
+    required this.resourceCount,
+    required this.scriptCount,
+  });
+
+  final String skillId;
+  final String name;
+  final String description;
+  final String content;
+  final bool enabled;
+  final bool builtin;
+  final String? sourceFilename;
+  final int resourceCount;
+  final int scriptCount;
+
+  factory SkillInfo.fromJson(Map<String, dynamic> json) {
+    return SkillInfo(
+      skillId: _str(json['skill_id']),
+      name: _str(json['name']),
+      description: _str(json['description']),
+      content: _str(json['content']),
+      enabled: _bool(json['enabled']),
+      builtin: _bool(json['builtin']),
+      sourceFilename: _optStr(json['source_filename']),
+      resourceCount: _int(json['resource_count']),
+      scriptCount: _int(json['script_count']),
+    );
+  }
+}
+
+class SkillResourceInfo {
+  const SkillResourceInfo({
+    required this.resourceId,
+    required this.skillId,
+    required this.name,
+    required this.content,
+  });
+
+  final String resourceId;
+  final String skillId;
+  final String name;
+  final String content;
+
+  factory SkillResourceInfo.fromJson(Map<String, dynamic> json) {
+    return SkillResourceInfo(
+      resourceId: _str(json['resource_id']),
+      skillId: _str(json['skill_id']),
+      name: _str(json['name']),
+      content: _str(json['content']),
+    );
+  }
+}

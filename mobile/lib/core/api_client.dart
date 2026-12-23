@@ -206,6 +206,67 @@ class ApiClient {
     await _send('POST', '/auth/logout');
   }
 
+  // ---------- 知识库 / 文档 / 技能（手机端只读） ----------
+
+  Future<List<KnowledgeBase>> listKnowledgeBases() async {
+    final data = await _send('GET', '/kb');
+    final raw = _requireMap(data)['items'];
+    if (raw is! List) return const [];
+    return raw
+        .whereType<Map>()
+        .map((item) => KnowledgeBase.fromJson(Map<String, dynamic>.from(item)))
+        .toList();
+  }
+
+  Future<List<CategoryInfo>> listCategories() async {
+    final data = await _send('GET', '/categories');
+    final raw = _requireMap(data)['categories'];
+    if (raw is! List) return const [];
+    return raw
+        .whereType<Map>()
+        .map((item) => CategoryInfo.fromJson(Map<String, dynamic>.from(item)))
+        .toList();
+  }
+
+  Future<List<DocumentInfo>> listDocuments({String? kbId}) async {
+    final data = await _send(
+      'GET',
+      '/documents',
+      queryParameters: kbId == null ? null : {'kb_id': kbId},
+    );
+    final raw = _requireMap(data)['documents'];
+    if (raw is! List) return const [];
+    return raw
+        .whereType<Map>()
+        .map((item) => DocumentInfo.fromJson(Map<String, dynamic>.from(item)))
+        .toList();
+  }
+
+  Future<List<SkillInfo>> listSkills() async {
+    final data = await _send('GET', '/skills');
+    final raw = _requireMap(data)['skills'];
+    if (raw is! List) return const [];
+    return raw
+        .whereType<Map>()
+        .map((item) => SkillInfo.fromJson(Map<String, dynamic>.from(item)))
+        .toList();
+  }
+
+  Future<List<SkillResourceInfo>> listSkillResources(String skillId) async {
+    final data = await _send(
+      'GET',
+      '/skills/${Uri.encodeComponent(skillId)}/resources',
+    );
+    final raw = _requireMap(data)['resources'];
+    if (raw is! List) return const [];
+    return raw
+        .whereType<Map>()
+        .map(
+          (item) => SkillResourceInfo.fromJson(Map<String, dynamic>.from(item)),
+        )
+        .toList();
+  }
+
   // ---------- 任务 ----------
 
   Future<List<TaskSummary>> listTasks({int limit = 50}) async {

@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'screens/home_screen.dart';
 import 'screens/login_screen.dart';
 import 'state/session_controller.dart';
+import 'state/theme_controller.dart';
 import 'theme.dart';
 
 class TeamKbApp extends StatefulWidget {
@@ -14,6 +15,7 @@ class TeamKbApp extends StatefulWidget {
 
 class _TeamKbAppState extends State<TeamKbApp> {
   final SessionController _session = SessionController();
+  final ThemeController _themeController = ThemeController();
   final GlobalKey<NavigatorState> _navigatorKey = GlobalKey<NavigatorState>();
   bool _wasSignedIn = false;
 
@@ -22,6 +24,7 @@ class _TeamKbAppState extends State<TeamKbApp> {
     super.initState();
     _session.addListener(_onSessionChanged);
     _session.init();
+    _themeController.init();
   }
 
   void _onSessionChanged() {
@@ -37,32 +40,38 @@ class _TeamKbAppState extends State<TeamKbApp> {
   void dispose() {
     _session.removeListener(_onSessionChanged);
     _session.dispose();
+    _themeController.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    return MaterialApp(
-      title: '团队知识库助手',
-      debugShowCheckedModeBanner: false,
-      navigatorKey: _navigatorKey,
-      theme: buildAppTheme(Brightness.light),
-      darkTheme: buildAppTheme(Brightness.dark),
-      themeMode: ThemeMode.system,
-      locale: const Locale('zh', 'CN'),
-      supportedLocales: const [Locale('zh', 'CN'), Locale('en')],
-      localizationsDelegates: GlobalMaterialLocalizations.delegates,
-      home: AnimatedBuilder(
-        animation: _session,
-        builder: (context, _) => _buildHome(),
+    return AnimatedBuilder(
+      animation: _themeController,
+      builder: (context, _) => MaterialApp(
+        title: '团队知识库助手',
+        debugShowCheckedModeBanner: false,
+        navigatorKey: _navigatorKey,
+        theme: buildAppTheme(Brightness.light),
+        darkTheme: buildAppTheme(Brightness.dark),
+        themeMode: _themeController.mode,
+        locale: const Locale('zh', 'CN'),
+        supportedLocales: const [Locale('zh', 'CN'), Locale('en')],
+        localizationsDelegates: GlobalMaterialLocalizations.delegates,
+        home: AnimatedBuilder(
+          animation: _session,
+          builder: (context, _) => _buildHome(),
+        ),
       ),
     );
   }
 
   Widget _buildHome() {
-    if (!_session.initialized) return const _SplashScreen();
+    if (!_session.initialized || !_themeController.initialized) {
+      return const _SplashScreen();
+    }
     if (!_session.signedIn) return LoginScreen(session: _session);
-    return HomeScreen(session: _session);
+    return HomeScreen(session: _session, theme: _themeController);
   }
 }
 
