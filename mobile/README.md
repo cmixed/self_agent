@@ -117,7 +117,7 @@ flutter build apk --release          # 需先配置正式签名；当前模板�
 
 ```text
 flutter analyze       0 issues
-flutter test          11 passed
+flutter test          12 passed
 flutter build apk --debug    成功（约 190MB）
 flutter build apk --release  成功（约 54MB，模板使用 debug 签名）
 ```
@@ -128,6 +128,8 @@ flutter build apk --release  成功（约 54MB，模板使用 debug 签名）
 - `core/api_config.dart`：服务器地址规范化；
 - `state/task_runner.dart` 的 `TaskRunState`：章节流式文本、终态结果、失败与续跑、
   历史详情展示。
+- `widgets/markdown_view.dart`：结果 Markdown 在 `material_ui` 主题下可渲染
+  （防止旧 `ThemeData` 缺字号导致结果区空白）。
 
 CI 的 Quality workflow 在 `mobile/**` 变更时运行 `flutter analyze` 与 `flutter test`；
 APK 构建留在本地或发布流水线完成。

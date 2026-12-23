@@ -1143,3 +1143,23 @@ APK 安装与视觉验收仍待在有设备的环境完成。后端未改，未�
 **验证**：`bash -n run-backend.sh`、`./run-backend.sh --help` 通过；本机用
 `BACKEND_PORT=8765 BACKEND_RELOAD=0 ./run-backend.sh` 启动，`GET /api/health`
 返回 200，Embedding 预热完成。后端代码未改。
+
+### 修复手机端历史任务结果区空白
+
+**变更**：
+
+- 新增 `mobile/lib/widgets/markdown_view.dart` 的 `AppMarkdown`：结果 Markdown
+  改用它渲染。它在旧 Material Theme 中显式补齐标题 / 正文 / 小字号，并始终传入
+  `MarkdownStyleSheet.fromTheme`，任务页不再自己构造旧 Theme。
+- 新增 `mobile/test/markdown_view_test.dart`（浅色 / 深色两套主题各渲染一次），
+  捕获 `MarkdownStyleSheet.fromTheme` 的断言回归。
+- `mobile/README.md` 测试数更新为 12。
+
+**原因**：`flutter_markdown_plus` 依赖旧 `ThemeData.textTheme` 的字号；Flutter 3.50
+的旧 `ThemeData` 默认 `bodyMedium.fontSize` 为 null，`MarkdownStyleSheet.fromTheme`
+触发断言。结果区在 debug 包显示错误占位，在 release 包表现为标题下的大块空白
+灰色区域。补齐字号后正文、标题、引用块和引用来源正常显示。
+
+**验证**：`cd mobile && flutter analyze` 0 issues、`flutter test` 12 passed；
+重新构建并安装 release APK 到 `emulator-5554`，从任务历史打开
+`f9abeea2-cc32-47e1-a6d6-eb298c3e7370`，标题、正文与校验引用块正常呈现。
